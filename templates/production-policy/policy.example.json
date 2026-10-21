@@ -1,0 +1,44 @@
+{
+  "mode": "report-only",
+  "targets": {
+    "dev-api": {
+      "environment": "development",
+      "immutable_id": "local:api",
+      "actions": ["deploy", "restart", "read", "migrate", "delete"]
+    },
+    "prod-web": {
+      "environment": "production",
+      "immutable_id": "dokploy:application_immutable_id",
+      "actions": ["deploy", "restart", "read"]
+    },
+    "prod-db": {
+      "environment": "production",
+      "immutable_id": "postgres:cluster_immutable_id",
+      "actions": ["read", "migrate", "delete"]
+    }
+  },
+  "approvers": ["github:immutable-user-id"],
+  "grants": [
+    {
+      "kind": "standing",
+      "approver_id": "github:immutable-user-id",
+      "action": "deploy",
+      "target": "prod-web",
+      "issued_at": "2026-10-21T00:00:00Z",
+      "expires_at": "2026-11-20T00:00:00Z"
+    }
+  ],
+  "command_adapters": [
+    {
+      "command_prefix": "production-executor deploy prod-web",
+      "request": {
+        "action": "deploy",
+        "target": "prod-web",
+        "artifact_digest": "sha256:replace-with-pinned-artifact",
+        "requester": "github:immutable-run-id",
+        "expires_at": "2026-10-21T12:00:00Z",
+        "rollback": "rollback"
+      }
+    }
+  ]
+}

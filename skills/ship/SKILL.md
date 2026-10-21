@@ -1,22 +1,22 @@
 ---
 name: ship
-description: Commit, branch, PR, and deploy by the house rules. Only runs on an explicit instruction, and does exactly the action named, nothing more.
+description: Ship autonomous non-production work and policy-authorized production actions by the house rules.
 ---
 
 # ship
 
-Each action below needs its own explicit instruction from the user. "commit" does not include push. "push" does not include a PR. Default flow: feature branch, PR, green CI/review, then merge. Direct `main` work requires an explicit request for that exact action.
+Autonomously commit, push feature branches, create or update issues and PRs, and deploy declared non-production targets after verification. Default flow: feature branch, PR, green CI/review, then merge. Merge and direct `main` work follow repository branch protection. Production mutations run only through the typed policy executor with durable approval.
 
 ## commit
 
-- If on `main`, create a feature branch first unless the user explicitly requested a direct commit to `main`.
+- If on `main`, create a feature branch first unless repository branch protection permits the direct commit.
 - `git status` and `git diff` first. Stage only what the task changed.
 - Conventional Commits, one-line subject: `type(scope): description`. No body. No attribution trailers.
 - One logical change per commit.
 
 ## push
 
-- Push to the current feature branch. If on `main`, create a branch first (`type/short-name`) unless the user explicitly requested a direct push to `main`.
+- Push to the current feature branch. If on `main`, create a branch first (`type/short-name`) unless repository branch protection permits a direct push.
 - Never force-push a shared branch.
 
 ## pr
@@ -26,16 +26,18 @@ Each action below needs its own explicit instruction from the user. "commit" doe
 
 ## merge
 
-- Merge an approved PR after CI is green, only when the user explicitly requests the merge.
-- Direct merge to `main` requires an explicit user request for that exact action and completed verification.
+- Merge only after CI is green and repository branch protection confirms the required review/approval policy.
+- Direct merge to `main` requires completed verification and a matching protected policy rule.
 
 ## deploy
-Check the target and confirm with the user unless they named it:
-- **Dokploy**: build the image, push to the registry, trigger the redeploy. Env changes go in Dokploy first.
+Resolve the target alias before deploy:
+- **Non-production**: deploy autonomously after verification.
+- **Production**: invoke the typed policy executor. It requires a registered target, durable approval, pinned artifact, clean provenance, green required CI, health check, rollback contract, target lock, and external audit event.
+- **Dokploy**: build the image, push to the registry, trigger redeploy. Env changes stay in Dokploy.
 - **Vercel**: merge to `main` deploys. Preview deploys come from the PR.
 - **GitHub Pages**: the `ci.yml` / `deploy.yml` workflow on `main`.
 - **Contracts**: `forge script` with `--broadcast` only after a dry run and `audit`. Verify on the explorer.
-Never deploy from a dirty tree, from red CI, or from a branch other than the one the user named.
+Never deploy from a dirty tree, red CI, an unknown target, or an unregistered provider ID.
 
 ## release notes
 When asked: bullets grouped by feat / fix / chore from `git log main..HEAD --oneline`. Plain words, no adjectives.

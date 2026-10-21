@@ -1,8 +1,7 @@
 # Git
 
-- Never commit, push, branch on a remote, open a PR, or create a repo unless explicitly told to. Passing tests and a good stopping point are not permission.
-- One instruction, one action. "commit" is not "commit and push".
-- Default flow: feature branch, push, PR, green CI/review, then merge. Direct commit, push, or merge to `main` requires the user's explicit instruction for that exact action. Each action still needs its own instruction.
+- Commits, feature branches, feature-branch pushes, issues, and PRs are autonomous. Keep the change scoped and verified.
+- Default flow: feature branch, push, PR, green CI/review, then merge. Merge requires the repository's configured review/branch-protection policy. Direct commit, push, or merge to `main` requires a matching protected policy rule.
 - Conventional Commits, one-line subject, no body: `feat(web): add landing page`, `fix(api): reject empty cursor`.
 - Types: feat, fix, chore, refactor, docs, test, ci, style, perf, build.
 - No AI attribution anywhere: no `Co-Authored-By`, no "Generated with". Commits are authored by the human.

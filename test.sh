@@ -29,6 +29,19 @@ repo_name="$(git rev-parse --git-common-dir | xargs dirname | xargs basename)"
 bin/memory context | grep -q "## memory: $repo_name" && ok || bad "memory context in repo"
 bin/memory rm repo-fact --repo
 
+# production policy
+python3 bin/production-policy.test.py && ok || bad "production policy"
+
+# production guard
+PG=hooks/guard-production.sh
+policy="$(mktemp)"
+cat > "$policy" <<'JSON'
+{"mode":"blocking","targets":{"dev-api":{"environment":"development","immutable_id":"local:api","actions":["deploy"]},"prod-web":{"environment":"production","immutable_id":"provider:web-1","actions":["deploy"]}},"approvers":[],"grants":[],"command_adapters":[{"command_prefix":"deploy-dev","request":{"action":"deploy","target":"dev-api","artifact_digest":"sha256:test","requester":"local:test","expires_at":"2099-01-01T00:00:00Z","rollback":"rollback"}},{"command_prefix":"deploy-prod","request":{"action":"deploy","target":"prod-web","artifact_digest":"sha256:test","requester":"local:test","expires_at":"2099-01-01T00:00:00Z","rollback":"rollback"}}]}
+JSON
+HARNESS_POLICY_FILE="$policy" allows $PG '{"tool_input":{"command":"deploy-dev"}}'
+HARNESS_POLICY_FILE="$policy" blocks $PG '{"tool_input":{"command":"deploy-prod"}}'
+rm -f "$policy"
+
 # guard-bash
 G=hooks/guard-bash.sh
 blocks $G '{"tool_input":{"command":"git push --force origin feat"}}'
@@ -90,7 +103,7 @@ HOME="$invalid_home" ./install.sh claude extra >/dev/null 2>&1 && bad "installer
 [ ! -e "$invalid_home" ] && ok || bad "installer wrote extra argument"
 HOME="$install_home/all" ./install.sh > "$install_home/all.out"
 grep -qx 'shared: done' "$install_home/all.out" && grep -qx 'claude: done' "$install_home/all.out" && grep -qx 'codex: done' "$install_home/all.out" && grep -qx 'opencode: done' "$install_home/all.out" && grep -qx 'mcp: done' "$install_home/all.out" && grep -qx 'all: done' "$install_home/all.out" && ok || bad "installer all targets"
-[ -L "$install_home/all/.agents/skills/plan" ] && [ -L "$install_home/all/.local/bin/memory" ] && ok || bad "installer shared phase"
+[ -L "$install_home/all/.agents/skills/plan" ] && [ -L "$install_home/all/.local/bin/memory" ] && [ -L "$install_home/all/.local/bin/production-policy" ] && ok || bad "installer shared phase"
 all_before="$(find "$install_home/all" -type f -exec shasum {} \; | sort)"
 HOME="$install_home/all" ./install.sh >/dev/null
 all_after="$(find "$install_home/all" -type f -exec shasum {} \; | sort)"

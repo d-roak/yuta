@@ -10,6 +10,9 @@
 - Self-hosted services: Dokploy. Image built by hand or CI, pushed to registry, redeployed via Dokploy. Env vars set in Dokploy, never baked into the image.
 - Static sites: GitHub Pages (via Actions) or Vercel. `vercel.json` only when defaults are wrong.
 - Never deploy from a dirty tree or from `main` with failing CI.
+- Non-production deploys are autonomous only for registered targets. Production deploy/restart requires the typed policy executor, source provenance, green required CI, a pinned artifact digest, target health check, rollback contract, a per-target mutation lock, and external audit delivery.
+- Production delete, DNS, credential/access change, and destructive migration always require a scoped approval. Standing grants expire within 30 days and never bypass deploy preconditions.
+- Production reads use declared read adapters with a read-only role, timeout, row limit, and redaction. Unknown targets fail closed.
 
 ## CI (GitHub Actions)
 - One workflow per repo named `ci.yml`, triggered on `pull_request` and `push` to `main`.

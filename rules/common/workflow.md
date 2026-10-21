@@ -2,7 +2,8 @@
 
 ## Plan first
 - Any task with three or more steps, or an architectural choice, starts with a plan. Write it down before touching code.
-- Continue autonomously after stating the sensible reading. Pause only when the next action is materially ambiguous, irreversible, production-facing, credential/access-changing, or an external write.
+- Continue autonomously after stating the sensible reading. Declared non-production writes, commits, feature-branch pushes, issues, PRs, and deploys need no in-session approval.
+- Production mutations run only through the typed policy executor. It resolves a registered target, verifies a durable grant, writes an audit event, and fails closed. Unknown targets stay blocked.
 - If the plan stops matching reality, stop and re-plan. Do not push through.
 
 ## Change vs investigate
@@ -18,8 +19,8 @@
 ## External clients
 - Map the provider boundary before code. Keep provider-specific code behind one boundary.
 - Use a sandbox or test endpoint where available. Bound timeouts and retries.
-- External writes must be idempotent or explicitly approved. Never invent, print, or persist credentials.
-- Continue autonomously unless access is missing or the next action is materially ambiguous, irreversible, production-facing, credential/access-changing, or an external write. Ask at that boundary; ordinary planning, coding, review, and verification need no approval gate.
+- External writes must be idempotent. Never invent, print, or persist credentials.
+- Continue autonomously unless access is missing or the action is materially ambiguous. Production mutations require the policy executor, not an in-session request. Ordinary planning, coding, review, verification, and declared non-production writes need no approval gate.
 
 ## Subagents
 - Offload research, exploration and parallel analysis. Keep the main context for decisions.

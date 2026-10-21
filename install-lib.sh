@@ -64,7 +64,7 @@ install_shared() {
 	link_skills "$HOME/.config/opencode/skill"
 
 	mkdir -p "$HOME/.local/bin"
-	for tool in memory create-verification-skill; do ln -sfn "$HARNESS_DIR/bin/$tool" "$HOME/.local/bin/$tool"; done
+	for tool in memory create-verification-skill production-policy; do ln -sfn "$HARNESS_DIR/bin/$tool" "$HOME/.local/bin/$tool"; done
 	echo "tools -> $HOME/.local/bin (make sure ~/.local/bin is on PATH)"
 	echo "shared: done"
 }

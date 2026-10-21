@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ACTIONS = frozenset({"deploy", "restart", "read", "migrate", "delete", "dns_change", "access_change"})
+ROLLBACKS = frozenset({"rollback", "not-applicable", "manual-runbook"})
+SCOPED_ONLY = frozenset({"delete", "dns_change", "access_change"})
+REQUEST_FIELDS = frozenset({"action", "target", "artifact_digest", "requester", "expires_at", "rollback", "approval"})
+GRANT_FIELDS = frozenset({"kind", "approver_id", "action", "target", "issued_at", "expires_at", "request_digest"})
+COMMENT_RE = re.compile(
+    r"^/approve-prod (?P<action>[a-z_]+) (?P<target>[a-z0-9-]+) request=(?P<digest>[0-9a-f]{64}) expires=(?P<expires>[^\s]+)$"
+)
+
+
+class PolicyError(ValueError):
+    pass
+
+
+def reject_unknown(value: dict[str, Any], allowed: frozenset[str], name: str) -> None:
+    unknown = sorted(set(value) - allowed)
+    if unknown:
+        raise PolicyError(f"{name} has unknown fields: {', '.join(unknown)}")
+
+
+def required_string(value: dict[str, Any], field: str) -> str:
+    item = value.get(field)
+    if not isinstance(item, str) or not item:
+        raise PolicyError(f"{field} must be a non-empty string")
+    return item
+
+
+def parse_time(value: str, field: str) -> dt.datetime:
+    try:
+        result = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise PolicyError(f"{field} must be RFC3339") from error
+    if result.tzinfo is None:
+        raise PolicyError(f"{field} must include a timezone")
+    return result.astimezone(dt.timezone.utc)
+
+
+def load_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text())
+    except OSError as error:
+        raise PolicyError(f"cannot read policy: {path}") from error
+    except json.JSONDecodeError as error:
+        raise PolicyError(f"policy is not valid JSON: {error.msg}") from error
+    if not isinstance(value, dict):
+        raise PolicyError("policy must be an object")
+    return value
+
+
+def canonical_request(request: dict[str, Any], immutable_id: str) -> str:
+    payload = {
+        "action": required_string(request, "action"),
+        "artifact_digest": required_string(request, "artifact_digest"),
+        "expires_at": required_string(request, "expires_at"),
+        "requester": required_string(request, "requester"),
+        "rollback": required_string(request, "rollback"),
+        "target_id": immutable_id,
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def validate_request(request: Any) -> dict[str, Any]:
+    if not isinstance(request, dict):
+        raise PolicyError("request must be an object")
+    reject_unknown(request, REQUEST_FIELDS, "request")
+    action = required_string(request, "action")
+    if action not in ACTIONS:
+        raise PolicyError(f"action must be one of: {', '.join(sorted(ACTIONS))}")
+    rollback = required_string(request, "rollback")
+    if rollback not in ROLLBACKS:
+        raise PolicyError(f"rollback must be one of: {', '.join(sorted(ROLLBACKS))}")
+    for field in ("target", "artifact_digest", "requester", "expires_at"):
+        required_string(request, field)
+    parse_time(required_string(request, "expires_at"), "expires_at")
+    approval = request.get("approval")
+    if approval is not None and not isinstance(approval, dict):
+        raise PolicyError("approval must be an object")
+    return request
+
+
+def validate_policy(policy: dict[str, Any]) -> tuple[str, dict[str, dict[str, Any]], frozenset[str], list[dict[str, Any]]]:
+    allowed = frozenset({"mode", "targets", "approvers", "grants", "command_adapters"})
+    reject_unknown(policy, allowed, "policy")
+    mode = policy.get("mode")
+    if mode not in {"report-only", "blocking"}:
+        raise PolicyError("policy.mode must be report-only or blocking")
+    targets = policy.get("targets")
+    if not isinstance(targets, dict):
+        raise PolicyError("policy.targets must be an object")
+    for alias, target in targets.items():
+        if not isinstance(alias, str) or not re.fullmatch(r"[a-z0-9-]+", alias):
+            raise PolicyError("target aliases must be lowercase kebab-case")
+        if not isinstance(target, dict):
+            raise PolicyError(f"target {alias} must be an object")
+        reject_unknown(target, frozenset({"environment", "immutable_id", "actions"}), f"target {alias}")
+        if target.get("environment") not in {"development", "staging", "ephemeral", "production"}:
+            raise PolicyError(f"target {alias} has invalid environment")
+        required_string(target, "immutable_id")
+        actions = target.get("actions")
+        if not isinstance(actions, list) or not actions or any(item not in ACTIONS for item in actions):
+            raise PolicyError(f"target {alias}.actions must contain known actions")
+    approvers = policy.get("approvers")
+    if not isinstance(approvers, list) or any(not isinstance(item, str) or not item for item in approvers):
+        raise PolicyError("policy.approvers must be a list of immutable identity IDs")
+    grants = policy.get("grants", [])
+    if not isinstance(grants, list) or any(not isinstance(item, dict) for item in grants):
+        raise PolicyError("policy.grants must be a list")
+    for grant in grants:
+        reject_unknown(grant, GRANT_FIELDS, "grant")
+        kind = grant.get("kind")
+        if kind not in {"standing", "scoped"}:
+            raise PolicyError("grant.kind must be standing or scoped")
+        for field in ("approver_id", "action", "target", "issued_at", "expires_at"):
+            required_string(grant, field)
+        if grant["approver_id"] not in approvers:
+            raise PolicyError("grant approver_id is not allowlisted")
+        if grant["action"] not in ACTIONS or grant["target"] not in targets:
+            raise PolicyError("grant references an unknown action or target")
+        issued = parse_time(grant["issued_at"], "grant.issued_at")
+        expires = parse_time(grant["expires_at"], "grant.expires_at")
+        if expires <= issued or expires - issued > dt.timedelta(days=30):
+            raise PolicyError("grant expiry must be after issue and within 30 days")
+        if kind == "scoped" and not isinstance(grant.get("request_digest"), str):
+            raise PolicyError("scoped grant requires request_digest")
+        if kind == "standing" and "request_digest" in grant:
+            raise PolicyError("standing grants cannot contain request_digest")
+    adapters = policy.get("command_adapters", [])
+    if not isinstance(adapters, list):
+        raise PolicyError("policy.command_adapters must be a list")
+    for adapter in adapters:
+        if not isinstance(adapter, dict) or set(adapter) != {"command_prefix", "request"}:
+            raise PolicyError("command adapters must contain only command_prefix and request")
+        if not isinstance(adapter["command_prefix"], str) or not adapter["command_prefix"]:
+            raise PolicyError("command adapter command_prefix must be a non-empty string")
+        validate_request(adapter["request"])
+    return mode, targets, frozenset(approvers), grants
+
+
+def matching_grant(
+    grants: list[dict[str, Any]], request: dict[str, Any], approvers: frozenset[str], digest: str, now: dt.datetime
+) -> str | None:
+    approval = request.get("approval")
+    if not isinstance(approval, dict):
+        return None
+    reject_unknown(approval, frozenset({"approver_id", "kind", "request_digest"}), "approval")
+    approver_id = required_string(approval, "approver_id")
+    kind = required_string(approval, "kind")
+    request_digest = required_string(approval, "request_digest")
+    if approver_id not in approvers or request_digest != digest:
+        return None
+    for grant in grants:
+        reject_unknown(grant, GRANT_FIELDS, "grant")
+        if grant.get("kind") not in {"standing", "scoped"}:
+            raise PolicyError("grant.kind must be standing or scoped")
+        if grant.get("kind") != kind or grant.get("approver_id") != approver_id:
+            continue
+        if grant.get("action") != request["action"] or grant.get("target") != request["target"]:
+            continue
+        issued = parse_time(required_string(grant, "issued_at"), "grant.issued_at")
+        expires = parse_time(required_string(grant, "expires_at"), "grant.expires_at")
+        if expires <= now or issued > now or expires - issued > dt.timedelta(days=30):
+            continue
+        if kind == "scoped" and grant.get("request_digest") != digest:
+            continue
+        if kind == "standing" and "request_digest" in grant:
+            raise PolicyError("standing grants cannot contain request_digest")
+        return kind
+    return None
+
+
+def decide(policy: dict[str, Any], raw_request: Any, now: dt.datetime) -> dict[str, str | bool]:
+    request = validate_request(raw_request)
+    mode, targets, approvers, grants = validate_policy(policy)
+    target = targets.get(request["target"])
+    if target is None:
+        return {"allow": False, "reason": "unknown target", "mode": mode}
+    if request["action"] not in target["actions"]:
+        return {"allow": False, "reason": "action is not allowed for target", "mode": mode}
+    digest = canonical_request(request, target["immutable_id"])
+    expires = parse_time(request["expires_at"], "expires_at")
+    if expires <= now:
+        return {"allow": False, "reason": "request expired", "mode": mode, "request_digest": digest}
+    environment = target["environment"]
+    if environment != "production":
+        return {"allow": True, "reason": "declared non-production target", "mode": mode, "request_digest": digest}
+    if request["action"] == "read":
+        return {"allow": True, "reason": "declared production read", "mode": mode, "request_digest": digest}
+    grant_kind = matching_grant(grants, request, approvers, digest, now)
+    if request["action"] in SCOPED_ONLY and grant_kind != "scoped":
+        allowed = False
+        reason = "production action requires scoped approval"
+    elif grant_kind is None:
+        allowed = False
+        reason = "no matching production approval"
+    else:
+        allowed = True
+        reason = f"verified {grant_kind} production approval"
+    if not allowed and mode == "report-only":
+        return {"allow": True, "would_deny": True, "reason": reason, "mode": mode, "request_digest": digest}
+    return {"allow": allowed, "reason": reason, "mode": mode, "request_digest": digest}
+
+
+def validate_comment(comment: str) -> dict[str, str]:
+    match = COMMENT_RE.fullmatch(comment)
+    if match is None:
+        raise PolicyError("approval comment must exactly match /approve-prod <action> <target> request=<sha256> expires=<RFC3339>")
+    if match["action"] not in ACTIONS:
+        raise PolicyError("approval comment has unknown action")
+    expires = parse_time(match["expires"], "approval expiry")
+    if expires <= dt.datetime.now(dt.timezone.utc):
+        raise PolicyError("approval comment expired")
+    return dict(match.groupdict())
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Evaluate a typed production policy request")
+    parser.add_argument("--policy", type=Path, default=os.environ.get("HARNESS_POLICY_FILE"))
+    parser.add_argument("--validate-comment", action="store_true")
+    args = parser.parse_args()
+    try:
+        raw = json.load(sys.stdin)
+        if args.validate_comment:
+            if not isinstance(raw, dict) or set(raw) != {"comment"} or not isinstance(raw["comment"], str):
+                raise PolicyError("comment input must be exactly {\"comment\": string}")
+            print(json.dumps(validate_comment(raw["comment"]), sort_keys=True))
+            return 0
+        if args.policy is None:
+            raise PolicyError("--policy or HARNESS_POLICY_FILE is required")
+        result = decide(load_json(args.policy), raw, dt.datetime.now(dt.timezone.utc))
+        print(json.dumps(result, sort_keys=True))
+        return 0 if result["allow"] else 2
+    except (PolicyError, json.JSONDecodeError) as error:
+        print(f"harness: policy denied: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

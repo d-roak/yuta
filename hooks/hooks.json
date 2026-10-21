@@ -4,7 +4,7 @@
       { "hooks": [ { "type": "command", "command": "$HARNESS_DIR/hooks/session-start.sh" } ] }
     ],
     "PreToolUse": [
-      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "$HARNESS_DIR/hooks/guard-bash.sh" } ] },
+      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "$HARNESS_DIR/hooks/guard-bash.sh" }, { "type": "command", "command": "$HARNESS_DIR/hooks/guard-production.sh" } ] },
       { "matcher": "Edit|Write|MultiEdit|apply_patch", "hooks": [ { "type": "command", "command": "$HARNESS_DIR/hooks/guard-edit.sh" } ] }
     ],
     "PostToolUse": [
