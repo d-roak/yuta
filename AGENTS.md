@@ -31,7 +31,7 @@ Creative work has its own stages: `brand` → `copy` → `imagegen` / `videogen`
 
 Read `rules/common/*.md`. The short version:
 
-1. Plan before any task with three or more steps. Re-plan when it goes sideways.
+1. Plan major features or refactors, architectural/schema/API changes, redesigns, and materially ambiguous work. Execute routine, clear changes in stable codebases directly. Re-plan when it goes sideways.
 2. Nothing is done until it is proven: run the gate, show the output.
 3. Default: feature branch, PR, green CI/review, merge. Never commit, push, open a PR, or merge unless told to. Direct `main` actions need an explicit request for that exact action.
 4. Simplest change that works. No abstractions for one caller. Delete before you add.

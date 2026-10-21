@@ -1,14 +1,18 @@
 ---
 name: plan
-description: Turn a vague request into a spec, a decision record when needed, and an ordered task list. Use before any task with three or more steps, any schema or API change, or when the request could be read two ways.
+description: Turn major or ambiguous work into a spec, a decision record when needed, and an ordered task list. Use for major features or refactors, architectural/schema/API changes, redesigns, or materially ambiguous requests.
 ---
 
 # plan
 
 ## When
-- Three or more steps, or an architectural choice.
-- The request names a symptom instead of a change.
-- Two reasonable readings lead to different work.
+- Major feature or refactor, or an architectural, schema, or API change.
+- A redesign or two reasonable readings that lead to different work.
+- A bug root cause that requires redesign.
+
+## Skip
+- Routine, clear changes in stable codebases. Use `implement` directly.
+- A reported bug with a bounded root-cause fix. Use `debug`.
 
 ## Steps
 

@@ -1,7 +1,8 @@
 # Workflow
 
-## Plan first
-- Any task with three or more steps, or an architectural choice, starts with a plan. Write it down before touching code.
+## Plan when needed
+- Plan first for major features or refactors, architectural, schema, or API changes, redesigns, or materially ambiguous work.
+- Routine, clear changes in stable codebases may skip planning and use `implement` directly. Bug fixes follow the bugfix workflow.
 - Continue autonomously after stating the sensible reading. Pause only when the next action is materially ambiguous, irreversible, production-facing, credential/access-changing, or an external write.
 - If the plan stops matching reality, stop and re-plan. Do not push through.
 

@@ -9,9 +9,9 @@ memory runs underneath all of it. handoff closes an unfinished session.
 
 | Stage | Skill | Enters when | Leaves with |
 |---|---|---|---|
-| plan | `plan` | 3+ steps, a schema or API change, an ambiguous ask | spec, ADR if a real choice, ordered tasks |
+| plan | `plan` | major feature/refactor, architectural/schema/API change, redesign, or material ambiguity | spec, ADR if a real choice, ordered tasks |
 | build | `tdd` | there is a seam and a "must not" line | red, green, refactored, tests co-located |
-| build | `implement` | the task is clear and mostly glue | smallest diff, gate output pasted |
+| build | `implement` | routine, clear work in a stable codebase | smallest diff, gate output pasted |
 | fix | `debug` | a report, a red test, a broken CI | one-sentence root cause, regression test, fix |
 | review | `review` | anything larger than a one-liner | ranked findings, or an empty list |
 | review | `audit` | money, auth, user data, secrets, infra | findings by exploitability, plus what was checked |

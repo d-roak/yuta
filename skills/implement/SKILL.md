@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Build a planned task in an existing codebase, matching its patterns, with the smallest diff that satisfies the spec. Use after `plan`, or for any change request that is clear enough to skip planning.
+description: Build a task in an existing codebase, matching its patterns, with the smallest diff that satisfies the spec. Use directly for routine, clear changes in stable codebases; use after `plan` for major or ambiguous work.
 ---
 
 # implement
