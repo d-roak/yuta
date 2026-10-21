@@ -30,7 +30,7 @@ Each action below needs its own explicit instruction from the user. "commit" doe
 - Direct merge to `main` requires an explicit user request for that exact action and completed verification.
 
 ## deploy
-Check the target and confirm with the user unless they named it:
+Deploy only on an explicit instruction. Use the named target; ask only if the target is ambiguous:
 - **Dokploy**: build the image, push to the registry, trigger the redeploy. Env changes go in Dokploy first.
 - **Vercel**: merge to `main` deploys. Preview deploys come from the PR.
 - **GitHub Pages**: the `ci.yml` / `deploy.yml` workflow on `main`.

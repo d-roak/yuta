@@ -52,6 +52,12 @@ for event, entries in ours.items():
         raise SystemExit(f"{path}: hooks.{event} must be a list of hook objects")
     kept = [entry for entry in current if not any(isinstance(hook, dict) and hd in hook.get("command", "") for hook in entry["hooks"])]
     hooks[event] = kept + entries
+permissions = cfg.setdefault("permissions", {})
+if not isinstance(permissions, dict):
+    raise SystemExit(f"{path}: permissions must be an object")
+mode = permissions.setdefault("defaultMode", "auto")
+if mode == "auto":
+    cfg.setdefault("skipAutoPermissionPrompt", True)
 json.dump(cfg, open(path, "w"), indent=2); open(path, "a").write("\n")
 PY
 	echo "hooks  -> $file"

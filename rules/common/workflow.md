@@ -1,10 +1,21 @@
 # Workflow
 
-## Plan when needed
-- Plan first for major features or refactors, architectural, schema, or API changes, redesigns, or materially ambiguous work.
-- Routine, clear changes in stable codebases may skip planning and use `implement` directly. Bug fixes follow the bugfix workflow.
-- Continue autonomously after stating the sensible reading. Pause only when the next action is materially ambiguous, irreversible, production-facing, credential/access-changing, or an external write.
-- If the plan stops matching reality, stop and re-plan. Do not push through.
+## Choose the lightest path
+
+- **Obvious localized change**: one bounded area, clear requested result, no trust-boundary or cross-module effect. Use `implement` directly. No plan, subagent, audit, or review. Run one targeted check.
+- **Small localized bug**: reproduce the reported path, state the cause, fix it, and run a focused regression check. Escalate if the cause crosses a module boundary or changes the design.
+- **Substantive work**: major features or refactors, architectural/schema/API changes, redesigns, material ambiguity, cross-module changes, or risk-bearing code. Plan, then implement, review, and fully verify.
+- **Risk-bearing code**: money, auth, user-data handling, secrets, or production infra. Run `audit` plus the substantive path. Docs, comments, and tests that do not alter handling are not risk-bearing.
+
+`/goal` authorizes unattended planning, coding, review, testing, and verification. Select safe assumptions and report them with the result. Use subagents only when independent investigation saves time or scope needs parallel coverage.
+
+Pause only for missing access, ambiguity that cannot be safely assumed, destructive or irreversible actions, production-facing actions, credential/access changes, or external writes. `rules/common/git.md` separately requires explicit instructions for commit, push, PR, merge, and deploy.
+
+## Proof
+
+- **Targeted check**: the narrowest command or behavior check that could fail for an obvious localized change: focused test, formatter, package check, CLI invocation, or direct inspection for docs/comments.
+- **Full verification**: repository gate plus relevant behavior, negative, and scope checks. Required for substantive and risk-bearing work.
+- If the plan stops matching reality, re-plan without asking unless a pause boundary applies.
 
 ## Change vs investigate
 - A change request gets the change. Do not go find out why the current behaviour exists first.
@@ -20,15 +31,10 @@
 - Map the provider boundary before code. Keep provider-specific code behind one boundary.
 - Use a sandbox or test endpoint where available. Bound timeouts and retries.
 - External writes must be idempotent or explicitly approved. Never invent, print, or persist credentials.
-- Continue autonomously unless access is missing or the next action is materially ambiguous, irreversible, production-facing, credential/access-changing, or an external write. Ask at that boundary; ordinary planning, coding, review, and verification need no approval gate.
-
-## Subagents
-- Offload research, exploration and parallel analysis. Keep the main context for decisions.
-- One task per subagent. Give it the exit criteria, not just the topic.
 
 ## Done means proven
-- Never mark complete without running the gate (`typecheck && lint && test && build`, or the repo's own).
-- Diff behaviour against main when the change is behavioural.
+- Run the targeted check or full verification required by the work class. Report its output.
+- Diff behaviour against main when the change is behavioural and substantive.
 - Ask: would a staff engineer approve this diff? If not, keep going.
 
 ## After a correction

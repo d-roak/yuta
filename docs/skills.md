@@ -6,9 +6,9 @@ Each skill is one directory under `skills/` with a `SKILL.md`. Frontmatter: `nam
 |---|---|---|
 | `plan` | grill the request, write a spec, decide, list tasks | `implement`, `tdd` |
 | `tdd` | red, green, refactor at a seam | `verify` |
-| `implement` | build a clear task with the smallest diff | `review` |
-| `debug` | reproduce, root cause, regression test, fix | `verify`, or `plan` if it needs a redesign |
-| `review` | correctness, rules, things to delete, tests | `verify` |
+| `implement` | build a clear task with the smallest diff | targeted check, or `review` for substantive work |
+| `debug` | reproduce, root cause, regression check, fix | targeted check, or `verify` / `plan` when scope needs it |
+| `review` | substantive diff: correctness, rules, deletions, tests | `verify` |
 | `quote-eval` | buyer-side review of project quotes and proposals | `copy`, `design`, `implement` for revisions |
 | `quote-create` | draft a buyer-ready project quote or proposal | `copy`, `design`, `implement` for delivery |
 | `audit` | security walk from entry points to assets | `debug` / `implement` for fixes, then `audit` again |

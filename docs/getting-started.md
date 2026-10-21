@@ -42,13 +42,17 @@ The managed block sits between `<!-- harness:start -->` and `<!-- harness:end --
 
 The session-start hook prints your memory index. The agent reads `AGENTS.md`, then the language rule for whatever it touches first. From there:
 
-- vague request: `plan`
-- clear request: `implement`
-- something broken: `debug`
-- before saying done: `verify`
+- major, redesign, architectural, or materially ambiguous request: `plan`
+- obvious localized request: `implement`, then one targeted check
+- something broken: `debug`, then focused regression proof when localized
+- substantive or risk-bearing work: `review`, then full `verify`
 - app runtime lacks repeatable controls: `verification`
 - on your instruction only: `ship`
 - anything a person will look at or read: `design`, `copy`, `imagegen`
+
+Prefix a request with `/goal` for unattended execution. The agent selects safe assumptions, then plans when needed, implements, reviews, and verifies without waiting. It pauses for missing access, unsafe ambiguity, destructive or irreversible work, production actions, credential or access changes, external writes, and the explicit git actions in `rules/common/git.md`.
+
+Existing installs: re-run `~/code/harness/install.sh claude`. New Claude settings default to auto permission mode without its routine prompt; an existing permission mode is preserved.
 
 ## Uninstall
 

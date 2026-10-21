@@ -1,13 +1,13 @@
 # Feature
 
 ```
-plan when needed → (tdd | implement) → review → verify → ship
+implement → targeted check
+plan → (tdd | implement) → review → verify → ship
 ```
 
-1. Use `plan` for major features or refactors, architectural/schema/API changes, redesigns, or material ambiguity. Otherwise use `implement` directly for routine, clear changes. When planning applies: grill, spec, ADR if there is a real choice, ordered tasks. Present it and proceed; pause only at the boundaries in `rules/common/workflow.md`.
-2. Per task: `tdd` where there is a seam and a "must not" line, `implement` for glue and UI. Small diffs. Third-party clients follow this lifecycle; keep provider-specific code at one boundary.
-3. `review` the whole branch, not each commit.
-4. `audit` if it touches money, auth, user data, or prod infra.
-5. `verify`: gate, behaviour check in the browser or with curl, negative check, scope check.
-6. `ship` only on instruction, one action at a time.
-7. `handoff` if it did not finish in the session.
+1. Classify the work with `rules/common/workflow.md`.
+2. **Obvious localized change**: use `implement`, then one targeted check. No plan, subagent, audit, or review.
+3. **Substantive work**: use `plan` for major features or refactors, architectural/schema/API changes, redesigns, or material ambiguity. Then use `tdd` where there is a seam and a "must not" line; use `implement` for glue and UI. Review the whole diff, then fully verify.
+4. **Risk-bearing code**: add `audit` for money, auth, user-data handling, secrets, or production infra.
+5. `ship` only on instruction, one action at a time.
+6. `handoff` if it did not finish in the session.

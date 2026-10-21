@@ -7,4 +7,4 @@
 - Least privilege for tokens, DB roles, container users. Non-root in Dockerfiles.
 - Log the event, not the payload. No tokens, passwords, or PII in logs.
 - Dependencies: pin versions in lockfiles, `pnpm audit` / `cargo audit` in CI, no new dependency for what a few lines can do.
-- Anything touching money, keys, or user data goes through the `audit` skill before it ships.
+- Code that handles money, keys, or user data goes through the `audit` skill before it ships. Docs, comments, and tests that do not alter handling do not.

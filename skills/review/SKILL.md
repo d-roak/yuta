@@ -1,11 +1,13 @@
 ---
 name: review
-description: Review a diff, branch or PR for correctness, rule compliance and things to delete. Use before verify on any change larger than a one-liner, and on request for any PR.
+description: Review a substantive, cross-module, ambiguous, or risk-bearing diff for correctness, rule compliance, and deletions. Use on request for any PR.
 ---
 
 # review
 
-Output is a ranked list. Most severe first. One line per finding: file:line, what is wrong, what to do instead. Nothing praised. Empty list is a valid result.
+Output is a ranked list. Most severe first. One line per finding: file:line, what is wrong, what to do instead. Nothing praised. Empty list is valid.
+
+Skip review for an obvious localized change. Its targeted check is sufficient.
 
 ## Pass 1: correctness
 - Every branch reachable? Every error path handled or deliberately propagated?
@@ -37,4 +39,4 @@ Output is a ranked list. Most severe first. One line per finding: file:line, wha
 
 ## Not this skill
 - Security-specific depth: `audit`.
-- Running the gate: `verify`.
+- Running checks: `verify`.

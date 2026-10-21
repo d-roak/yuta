@@ -1,12 +1,12 @@
 # Bugfix
 
 ```
-debug → verify → ship
+debug → targeted regression
+plan → debug → review → verify → ship
 ```
 
-1. `debug`: reproduce, localise, one-sentence root cause, regression test, fix the cause, look sideways for the same shape.
-2. `review` if the fix is more than a few lines or crosses a module boundary.
-3. `verify`: full gate, the regression test now green, the original report re-tried by hand.
-4. `ship` on instruction. Commit subject `fix(scope): ...`.
-
-If the root cause implies a redesign, stop and run `plan` with the root cause as context. Do not patch around it.
+1. **Small localized bug**: use `debug` to reproduce the reported path, state the cause, fix it, and run a focused regression check. No plan, subagent, audit, or review.
+2. **Substantive bug**: if it crosses modules, changes the design, or has material risk, use the full `debug` path, review, and full verification.
+3. Add `audit` when code handles money, auth, user data, secrets, or production infra.
+4. If the root cause implies a redesign, run `plan` with the root cause as context.
+5. `ship` on instruction. Commit subject `fix(scope): ...`.

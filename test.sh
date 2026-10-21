@@ -107,12 +107,41 @@ mkdir -p "$managed_home/.claude"
 printf '%s\n' 'before' '<!-- harness:start -->' 'old' '<!-- harness:end -->' 'after' > "$managed_home/.claude/CLAUDE.md"
 HOME="$managed_home" ./install.sh claude >/dev/null
 grep -q '^before$' "$managed_home/.claude/CLAUDE.md" && grep -q '^after$' "$managed_home/.claude/CLAUDE.md" && ! grep -q '^old$' "$managed_home/.claude/CLAUDE.md" && ok || bad "installer replaces managed block"
+python3 - "$install_home/claude/.claude/settings.json" <<'PY' && ok || bad "installer defaults Claude to auto mode"
+import json, pathlib, sys
+cfg = json.loads(pathlib.Path(sys.argv[1]).read_text())
+assert cfg["permissions"]["defaultMode"] == "auto"
+assert cfg["skipAutoPermissionPrompt"] is True
+PY
+mode_home="$install_home/mode"
+mkdir -p "$mode_home/.claude"
+printf '%s\n' '{"permissions":{"defaultMode":"plan","allow":["Read(README.md)"]},"skipAutoPermissionPrompt":false}' > "$mode_home/.claude/settings.json"
+HOME="$mode_home" ./install.sh claude >/dev/null
+python3 - "$mode_home/.claude/settings.json" <<'PY' && ok || bad "installer preserves Claude permission settings"
+import json, pathlib, sys
+cfg = json.loads(pathlib.Path(sys.argv[1]).read_text())
+assert cfg["permissions"] == {"defaultMode": "plan", "allow": ["Read(README.md)"]}
+assert cfg["skipAutoPermissionPrompt"] is False
+PY
 broken_home="$install_home/broken"
 mkdir -p "$broken_home/.config/opencode"
 printf '{' > "$broken_home/.config/opencode/opencode.json"
 HOME="$broken_home" ./install.sh all >/dev/null 2>&1 && bad "installer accepted invalid mcp JSON" || ok
 [ -f "$broken_home/.claude/CLAUDE.md" ] && [ -L "$broken_home/.agents/skills/plan" ] && ok || bad "installer leaves earlier writes on later failure"
 rm -rf "$install_home"
+
+# proportional workflow policy
+python3 - "$HARNESS_DIR" <<'PY' && ok || bad "proportional workflow policy"
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+workflow = (root / "rules/common/workflow.md").read_text()
+assert "Obvious localized change" in workflow
+assert "Targeted check" in workflow
+for boundary in ("destructive", "production-facing", "credential/access", "external writes"):
+    assert boundary in workflow
+assert "every task, no matter how small" not in (root / "skills/verify/SKILL.md").read_text()
+assert "any change larger than a one-liner" not in (root / "skills/review/SKILL.md").read_text()
+PY
 
 # verification template
 fixture="$(mktemp -d)"; git -C "$fixture" init -q

@@ -1,27 +1,26 @@
 # Lifecycle
 
 ```
-plan  →  tdd / implement  →  review  →  verify  →  ship
-                 ↑ debug   (something is broken)
-                 ↑ audit   (money, auth, data, prod)
+implement → targeted check
+plan → tdd / implement → review → verify → ship
+                 ↑ debug (something is broken)
+                 ↑ audit (money, auth, data, prod)
 memory runs underneath all of it. handoff closes an unfinished session.
 ```
 
-| Stage | Skill | Enters when | Leaves with |
-|---|---|---|---|
-| plan | `plan` | major feature/refactor, architectural/schema/API change, redesign, or material ambiguity | spec, ADR if a real choice, ordered tasks |
-| build | `tdd` | there is a seam and a "must not" line | red, green, refactored, tests co-located |
-| build | `implement` | routine, clear work in a stable codebase | smallest diff, gate output pasted |
-| fix | `debug` | a report, a red test, a broken CI | one-sentence root cause, regression test, fix |
-| review | `review` | anything larger than a one-liner | ranked findings, or an empty list |
-| review | `audit` | money, auth, user data, secrets, infra | findings by exploitability, plus what was checked |
-| verify | `verify` | every task, no exceptions | gate tail, behaviour check, scope check |
-| ship | `ship` | an explicit instruction | exactly the action named |
-| close | `handoff` | session ends with work open | a note the next session can act on |
+| Work | Path | Proof |
+|---|---|---|
+| obvious localized change | `implement` | targeted check |
+| small localized bug | `debug` | focused regression |
+| substantive, cross-module, ambiguous, or architectural work | `plan` → `tdd` / `implement` → `review` → `verify` | full gate and relevant behavior checks |
+| money, auth, user-data handling, secrets, production infra | substantive path + `audit` | full gate and security checks |
+| ship | `ship` on explicit instruction | exactly the named action |
 
-Creative work: `brand` → `copy` → `imagegen` / `videogen` / `blender` → `design` → `implement`, then the same review and verify. Workflows: [`landing-page.md`](../workflows/landing-page.md), [`media.md`](../workflows/media.md), [`3d.md`](../workflows/3d.md).
+`/goal` authorizes planning, coding, review, testing, and verification without a conversational pause. Pause for missing access, ambiguity unsafe to assume, destructive or irreversible actions, production, credentials/access changes, external writes, or explicit git actions.
 
-Three engineering workflows chain the rest: [`workflows/feature.md`](../workflows/feature.md), [`workflows/bugfix.md`](../workflows/bugfix.md), [`workflows/release.md`](../workflows/release.md).
+A targeted check is the narrowest relevant command or behavior check. Full verification includes the repository gate, behavior check where relevant, negative check at trust boundaries, and scope check. See [`rules/common/workflow.md`](../rules/common/workflow.md).
+
+Creative work follows `brand` → `copy` → `imagegen` / `videogen` / `blender` → `design` → `implement`. These are substantive workflows. See [`landing-page.md`](../workflows/landing-page.md), [`media.md`](../workflows/media.md), and [`3d.md`](../workflows/3d.md).
 
 ## Why one skill per stage
 

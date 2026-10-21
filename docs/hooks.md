@@ -32,5 +32,5 @@ printf '%s' '{"tool_input":{"command":"git push -f"}}' | hooks/guard-bash.sh; ec
 ## What is deliberately not hooked
 
 - Commit, push, and merge themselves. The rule is "only on instruction", and a hook cannot see the instruction. Direct `main` work needs an explicit request; the guard stops force pushes and other dangerous variants.
-- Running the gate on stop. It would fire on every tiny turn. `verify` runs it when the task says done.
+- Running checks on stop. `rules/common/workflow.md` selects a targeted check for obvious localized work and full verification for substantive or risk-bearing work.
 - Anything that needs a network call. Hooks run on every tool call; keep them under a few milliseconds.

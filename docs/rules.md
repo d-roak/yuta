@@ -8,7 +8,7 @@ Concatenated into the managed block by `install.sh`, so every session starts wit
 
 | File | Covers |
 |---|---|
-| `workflow.md` | plan when needed, change vs investigate, scope, subagents, done means proven, simplicity |
+| `workflow.md` | proportional work paths, autonomy boundaries, proof level, scope, simplicity |
 | `git.md` | never commit or push unasked, one instruction one action, conventional commits, no attribution |
 | `style.md` | code style, negative-space programming, prose without AI tells |
 | `testing.md` | seams, rejections, real deps, runners, the gate |

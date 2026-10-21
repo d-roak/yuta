@@ -54,7 +54,7 @@ plan  →  tdd / implement  →  review  →  verify  →  ship
                  ↑ audit   (money, auth, data, prod)
 ```
 
-Each skill says when to use it and which sibling to use instead. Workflows chain them.
+`/goal` runs ordinary work unattended. Obvious localized changes use `implement` plus a targeted check; substantive or risk-bearing work uses the full lifecycle. Workflows chain the required stages. Git, production, external writes, credentials, and destructive actions remain explicit boundaries.
 
 ## Taste
 
