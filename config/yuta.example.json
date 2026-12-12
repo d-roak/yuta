@@ -1,0 +1,48 @@
+{
+	"owner": "your-github-login",
+	"state_dir": "~/.local/state/yuta",
+	"repos_dir": "~/repos",
+	"paseo": {
+		"bin": "",
+		"password_file": "~/.paseo/password.txt",
+		"home": "~/.paseo",
+		"host": "127.0.0.1",
+		"port": 6767,
+		"public_host": "127.0.0.1"
+	},
+	"agents": {
+		"provider": "codex/gpt-6.2-sol",
+		"thinking": "medium",
+		"mode": "auto-review",
+		"label": "yuta=issue-fixer",
+		"env": { "CARGO_BUILD_JOBS": "1", "CARGO_TARGET_DIR": "~/.cache/yuta-target" },
+		"max_parallel": 2,
+		"max_open_prs": 20,
+		"min_mem_mb": 1500,
+		"min_disk_gb": 15,
+		"min_weekly_left": 2,
+		"min_session_left": 30,
+		"skip_labels": ["epic", "proposal", "prd", "no-agent"]
+	},
+	"issues": {
+		"repos": ["your-org/your-repo"],
+		"retry_repos": [],
+		"no_retry": [],
+		"paused": [],
+		"checkouts": {},
+		"auto_approve_repos": []
+	},
+	"merge": { "authors": ["your-github-login"] },
+	"approver": {
+		"repos": [],
+		"branch_prefixes": ["agent/issue-"],
+		"extra_prefixes": {},
+		"min_pr": {},
+		"title_aliases": {},
+		"trigger": [],
+		"busy": []
+	},
+	"preview": { "default_mb": 800, "repo_mb": {} },
+	"health": { "url": "", "disk_percent": 88, "commands": [] },
+	"github_app": { "config_dir": "~/.config/yuta-github-app", "cache_dir": "~/.cache/yuta-github-app" }
+}
