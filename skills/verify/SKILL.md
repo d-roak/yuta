@@ -13,7 +13,7 @@ For an obvious localized change, run the narrowest check that could fail because
 
 ## Full verification
 
-1. **Gate.** Run the repo's chain from `AGENTS.md` or `package.json`. If none: `typecheck && lint && test && build`. Rust: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`. Solidity: `forge fmt --check && forge test`.
+1. **Gate.** Run `gate` first (scoped checks for the changed files, stamped per tree). Then, only for substantive work, the repo's full chain from `AGENTS.md` or `package.json`. If none: `typecheck && lint && test && build`. Rust: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`. Solidity: `forge fmt --check && forge test`.
 2. **Behaviour.** For user-visible work, run it. A server gets a curl. A page gets opened in the browser. A CLI gets invoked with the new flag. Compare against main when the substantive change alters behaviour.
 3. **Negative check.** Exercise the rejection path when code accepts untrusted input or changes a stated invariant.
 4. **Scope check.** `git status` and `git diff --stat`. Every changed file is explained by the task. Nothing generated, nothing stray.

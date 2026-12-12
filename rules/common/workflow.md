@@ -17,6 +17,15 @@ Pause only for missing access, ambiguity that cannot be safely assumed, destruct
 - **Full verification**: repository gate plus relevant behavior, negative, and scope checks. Required for substantive and risk-bearing work.
 - If the plan stops matching reality, re-plan without asking unless a pause boundary applies.
 
+## Local first, CI second
+- Before every push run `gate`: it runs only the checks that touch the changed files (scoped cargo fmt, clippy and tests, the package's typecheck, lint and test scripts, ruff) and stamps the tree. The bash guard blocks a push without a stamp, and blocks commits and pushes that add comments or doc files.
+- CI confirms. Never wait for it and never poll it: push, report the PR, start the next unit. A red run is a new unit of work, not a blocker for the current one.
+- Verify behaviour locally against the running app or CLI before the PR, not through CI.
+
+## Spend
+- One independent verifier at most, only for risk-bearing work, and only after the local gate passed. No swarms for routine changes.
+- Read the diff and the failing output, not the whole repo. Do not restate what you read. Report in a few lines.
+
 ## Change vs investigate
 - A change request gets the change. Do not go find out why the current behaviour exists first.
 - A bug report gets fixed. Point at the log, the error, the failing test, then resolve it. No hand-holding needed.
