@@ -47,5 +47,5 @@ Pause only for missing access, ambiguity that cannot be safely assumed, destruct
 ## Simplicity
 - Simplest thing that works. Stdlib before a dependency, platform feature before a library, one line before fifty.
 - No interface with one implementation, no factory for one product, no config for a value that never changes.
-- A deliberate shortcut gets a comment naming the ceiling and the upgrade path: `// ponytail: global lock, per-account locks if throughput matters`.
+- A deliberate shortcut with a real ceiling gets a GitHub issue naming the ceiling and the upgrade path, not a comment.
 - Find root causes. No temporary fixes.

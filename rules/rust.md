@@ -9,7 +9,7 @@ For systems programming and backends where throughput or latency justify it. Def
 
 ## Errors
 - `thiserror` for library errors, `anyhow` for binaries.
-- `?` over explicit match. No `unwrap()` / `expect()` outside tests and provably infallible spots (comment why).
+- `?` over explicit match. No `unwrap()` / `expect()` outside tests and provably infallible spots (the `expect` message says why).
 - Functions that can fail return `Result`. Panics are bugs.
 
 ## Ownership

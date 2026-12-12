@@ -27,7 +27,7 @@ Skip review for an obvious localized change. Its targeted check is sufficient.
 - Abstractions with one caller. Config for constants. Dead flexibility.
 - A dependency added for something the stdlib or an existing dep does.
 - Tests that test the mock.
-- Comments that restate the code.
+- Any comment outside the allowed list in `rules/common/style.md`. Any doc file added to the repo.
 
 ## Pass 4: tests
 - Every "must not" in the spec has a test that fires.

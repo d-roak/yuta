@@ -6,7 +6,20 @@
 - Prettier: tabs, no semicolons, print width 120. ESLint flat config. No Biome.
 - Icons: `@phosphor-icons/react` only.
 - No hardcoded colours. Design tokens or tenant config.
-- Comments explain why, never what. A guard with no reason gets deleted by the next person.
+
+## No comments
+Code carries no comments. Names, types, guards and tests say what the code does and why.
+- Delete comments on sight: explanations, section banners, TODOs, commented-out code, docstrings, JSDoc, `///` doc comments.
+- Allowed: tool directives (`eslint-disable`, `@ts-expect-error`, `# noqa`, `# type: ignore`, `prettier-ignore`), shebangs, license headers, and `// SAFETY:` on `unsafe`.
+- One exception: a comment that stops the next change from breaking a non-obvious invariant in security, money, concurrency or an external API quirk, and that no name, type, assertion or test can carry. Try those first. Expect a handful per repo, not per file.
+- A TODO is a GitHub issue, not a comment.
+
+## No docs in repos
+Repos hold code, not documentation. Public-facing docs live in the org's docs repo (glitch: `glitch-docs`).
+- A repo keeps one README stub: name, one-line description, link to the docs repo. No `docs/` directory, no nested READMEs, no ADRs, no guides, no experiment write-ups.
+- Agent instructions (`AGENTS.md`, `CLAUDE.md`) and content that is the product itself (a knowledge vault, agent prompts, fixtures code reads) are not docs.
+- A doc that records a missing feature, a bug or a follow-up becomes a GitHub issue, not a page.
+- Exception: the user explicitly asks for docs inside a repo, e.g. a docs package in a monorepo.
 
 ## Negative space
 Define what must not happen, not only the happy path.

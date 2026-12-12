@@ -38,6 +38,7 @@ Read `rules/common/*.md`. The short version:
 5. Reject bad input loudly. No silent fallbacks, no empty catch.
 6. Phosphor icons, pnpm, Vitest, Prettier. Not Lucide, npm, Jest, Biome.
 7. No slop. Text passes `writing.md`, interfaces pass `design.md`, generated media passes `media.md`. The model's default output is the thing to avoid.
+8. No comments in code and no docs in repos. Docs live in the docs repo; gaps they describe become issues. See `style.md`.
 
 ## Stack
 
