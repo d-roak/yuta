@@ -19,7 +19,6 @@ import os, re, shlex, subprocess
 AGENT_BRANCH = re.compile(r"agent/issue-[A-Za-z0-9._-]+")
 
 def own_agent_branches_only(args):
-    """True only for --force-with-lease (never --force or -f) where every pushed branch is agent/issue-*."""
     if any(arg == "-f" or arg.startswith("-f") or arg == "--force" or arg.startswith("--force=") for arg in args):
         return False
     if any(arg in ("--all", "--mirror", "--delete", "-d", "--tags", "--prune") for arg in args):

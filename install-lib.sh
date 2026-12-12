@@ -35,7 +35,6 @@ write_block() {
 }
 
 # Merge hooks/hooks.json into a settings file. Harness entries (command under HARNESS_DIR) are replaced, everything else kept.
-# The second argument "claude" also sets Claude's permission defaults; Codex rejects a hooks file with those keys.
 merge_hooks() {
 	file="$1"; mkdir -p "$(dirname "$file")"
 	[ -s "$file" ] || echo '{}' > "$file"
