@@ -1,2 +1,14 @@
 .DS_Store
 .claude/worktrees/
+.feedback/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+openclaw.json
+MEMORY.md
+USER.md
+memory/
+__pycache__/
