@@ -13,6 +13,7 @@ Written for any coding agent (Claude Code, Codex, OpenCode) — plain markdown, 
 - `mcp/` — the MCP servers every tool gets: blender, playwright, chrome-devtools, higgsfield, fal.
 - `hooks/` — mechanical guards: no force push (except `--force-with-lease` to your own `agent/issue-*` branch), no `.env` edits. Same scripts for every tool.
 - `bin/memory` — facts that outlive a session, in `~/.agents/memory`. The session-start hook shows the index.
+- `bin/gate` — scoped local checks stamped per tree; `bin/check-hygiene` — no comments, no new docs. Both enforced by the bash guard.
 - `bin/create-verification-skill` — creates a repository-local runtime CLI and Feature Map for app verification.
 
 ## The lifecycle

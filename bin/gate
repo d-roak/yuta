@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+import fcntl, json, os, re, subprocess, sys, time
+
+HOME = os.path.expanduser("~")
+SLOTS = int(os.environ.get("HARNESS_GATE_SLOTS", "2"))
+for extra in (HOME + "/.cargo/bin", HOME + "/.local/bin"):
+    if extra not in os.environ.get("PATH", "").split(":"):
+        os.environ["PATH"] = extra + ":" + os.environ.get("PATH", "")
+
+def git(*args):
+    return subprocess.run(("git",) + args, capture_output=True, text=True).stdout.strip()
+
+def tree():
+    return git("rev-parse", "HEAD^{tree}")
+
+def stamp_path():
+    return os.path.join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "harness-gate", tree())
+
+def base_ref():
+    for ref in ("origin/main", "main"):
+        if git("rev-parse", "--verify", "-q", ref):
+            return ref
+    return "HEAD~1"
+
+def package_for(path, root):
+    d = os.path.dirname(path)
+    while d:
+        toml = os.path.join(root, d, "Cargo.toml")
+        if os.path.exists(toml):
+            m = re.search(r'^\[package\][^\[]*?^name\s*=\s*"([^"]+)"', open(toml).read(), re.S | re.M)
+            if m:
+                return m.group(1)
+        d = os.path.dirname(d)
+    return None
+
+def plan(root, changed):
+    custom = os.path.join(root, ".agents", "gate")
+    if os.access(custom, os.X_OK):
+        return [custom]
+    cmds = []
+    rust = [c for c in changed if c.endswith((".rs", "Cargo.toml", "Cargo.lock"))]
+    if rust and os.path.exists(os.path.join(root, "Cargo.toml")):
+        pkgs = sorted({package_for(c, root) for c in rust} - {None})
+        scope = " ".join("-p " + p for p in pkgs) if pkgs else "--workspace"
+        try:
+            nextest = subprocess.run(["cargo", "nextest", "--version"], capture_output=True).returncode == 0
+        except FileNotFoundError:
+            nextest = False
+        test = "cargo nextest run --locked --offline --no-tests=pass " if nextest else "cargo test --locked --offline "
+        cmds += ["cargo fmt --all --check", "cargo clippy --locked %s --all-targets -- -D warnings" % scope, test + scope]
+    web = [c for c in changed if c.endswith((".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css", ".json"))]
+    pkg = os.path.join(root, "package.json")
+    if web and os.path.exists(pkg):
+        scripts = json.load(open(pkg)).get("scripts", {})
+        runner = "pnpm" if os.path.exists(os.path.join(root, "pnpm-lock.yaml")) else "npm"
+        cmds += ["%s run %s" % (runner, s) for s in ("typecheck", "lint", "check", "test") if s in scripts]
+    py = [c for c in changed if c.endswith(".py")]
+    if py and os.path.exists(os.path.join(root, "pyproject.toml")):
+        files = " ".join(py)
+        cmds += ["uv run ruff format --check " + files, "uv run ruff check " + files]
+        tests = [c for c in py if re.search(r"(_test|^test_.*)\.py$", os.path.basename(c))]
+        if tests:
+            cmds.append("uv run pytest -x -q " + " ".join(tests))
+    return cmds
+
+def slot():
+    os.makedirs(HOME + "/.cache/harness", exist_ok=True)
+    while True:
+        for i in range(SLOTS):
+            fd = open(HOME + "/.cache/harness/gate-%d.lock" % i, "w")
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return fd
+            except OSError:
+                fd.close()
+        time.sleep(5)
+
+def check():
+    if os.path.exists(stamp_path()):
+        return 0
+    print("harness: no passing local gate for this tree. Commit, run `gate`, then push. CI is confirmation, not the gate.", file=sys.stderr)
+    return 1
+
+def main():
+    if "--check" in sys.argv:
+        return check()
+    root = git("rev-parse", "--show-toplevel")
+    os.chdir(root)
+    if "--plan" not in sys.argv and subprocess.run(["git", "diff", "--quiet", "HEAD"]).returncode:
+        print("harness gate: uncommitted changes; commit first so the stamp matches what is pushed", file=sys.stderr)
+        return 1
+    base = sys.argv[sys.argv.index("--base") + 1] if "--base" in sys.argv else base_ref()
+    changed = git("diff", "--name-only", base + "...HEAD").splitlines()
+    cmds = plan(root, changed)
+    if "--plan" in sys.argv:
+        print("\n".join(cmds) or "no checks apply")
+        return 0
+    lock = slot()
+    results = []
+    for cmd in cmds:
+        started = time.time()
+        p = subprocess.run(["nice", "-n", "10", "sh", "-c", cmd], capture_output=True, text=True)
+        took = int(time.time() - started)
+        if p.returncode:
+            print("harness gate FAILED: %s (%ds)" % (cmd, took), file=sys.stderr)
+            print("\n".join((p.stdout + p.stderr).strip().splitlines()[-40:]), file=sys.stderr)
+            return 1
+        results.append({"cmd": cmd, "seconds": took})
+        print("ok %ds %s" % (took, cmd))
+    lock.close()
+    path = stamp_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    json.dump({"at": int(time.time()), "checks": results}, open(path, "w"))
+    print("gate passed for tree %s (%s)" % (tree()[:10], "no checks apply to these files" if not cmds else "%d check(s)" % len(cmds)))
+    return 0
+
+sys.exit(main())

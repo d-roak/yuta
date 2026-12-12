@@ -13,7 +13,8 @@ print(value)
 ')"
 deny() { echo "harness: blocked. $1" >&2; exit 2; }
 
-reason="$(COMMAND="$command" python3 - <<'PY'
+HD="$(cd "$(dirname "$0")/.." && pwd)"
+reason="$(HARNESS_DIR="$HD" COMMAND="$command" python3 - <<'PY'
 import os, re, shlex, subprocess
 
 AGENT_BRANCH = re.compile(r"agent/issue-[A-Za-z0-9._-]+")
@@ -37,6 +38,7 @@ def own_agent_branches_only(args):
             return False
     return True
 
+cwd = None
 for part in re.split(r"(?:&&|\|\||;|\n)", os.environ["COMMAND"]):
     try:
         words = shlex.split(part)
@@ -44,12 +46,29 @@ for part in re.split(r"(?:&&|\|\||;|\n)", os.environ["COMMAND"]):
         continue
     if not words:
         continue
+    if words[0] == "cd" and len(words) > 1:
+        cwd = os.path.join(cwd or os.getcwd(), os.path.expanduser(words[1]))
+        continue
     if words[:2] == ["git", "push"]:
         args = words[2:]
         if any(arg == "-f" or arg.startswith("-f") or arg == "--force" or arg.startswith("--force=") or arg.startswith("--force-with-lease") for arg in args):
             if not own_agent_branches_only(args):
                 print("No force push. Rebase locally, push a new branch if you must. Exception: --force-with-lease to your own agent/issue-* branch.")
                 raise SystemExit
+    if words[:2] == ["git", "commit"] and not any(a in ("--amend", "-n", "--no-verify") for a in words[2:]):
+        r = subprocess.run([os.environ["HARNESS_DIR"] + "/bin/check-hygiene", "--staged"], capture_output=True, text=True, cwd=cwd)
+        if r.returncode == 2:
+            print(r.stderr.strip())
+            raise SystemExit
+    if words[:2] == ["git", "push"] and not any(a in ("--delete", "-d", "--dry-run", "-n", "--tags") for a in words[2:]):
+        r = subprocess.run([os.environ["HARNESS_DIR"] + "/bin/check-hygiene"], capture_output=True, text=True, cwd=cwd)
+        if r.returncode == 2:
+            print(r.stderr.strip())
+            raise SystemExit
+        r = subprocess.run([os.environ["HARNESS_DIR"] + "/bin/gate", "--check"], capture_output=True, text=True, cwd=cwd)
+        if r.returncode:
+            print(r.stderr.strip())
+            raise SystemExit
     if words[:2] in (["git", "commit"], ["git", "push"]) and "--no-verify" in words[2:]:
         print("--no-verify skips the gate. Fix what the hook complains about.")
         raise SystemExit

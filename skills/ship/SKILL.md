@@ -22,11 +22,11 @@ Each action below needs its own explicit instruction from the user. "commit" doe
 ## pr
 - `gh pr create` against `main`. Title is the commit subject. Body: what changed, why, how it was verified (paste the gate tail), what is out of scope.
 - No attribution lines. No "Generated with".
-- CI must be green before asking for review.
+- The local gate (`gate`) passes before pushing and before asking for review. Do not wait for CI: report the PR and move on; a red run is new work.
 
 ## merge
 
-- Merge an approved PR after CI is green, only when the user explicitly requests the merge.
+- Merge an approved PR once its CI is green, only when the user explicitly requests the merge. Queue the merge and move on; never sit waiting for CI.
 - Direct merge to `main` requires an explicit user request for that exact action and completed verification.
 
 ## deploy

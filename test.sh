@@ -39,9 +39,6 @@ G=hooks/guard-bash.sh
 blocks $G '{"tool_input":{"command":"git push --force origin feat"}}'
 blocks $G '{"tool_input":{"command":"git push -f"}}'
 blocks $G '{"tool_input":{"command":"git push --force-with-lease origin feat"}}'
-allows $G '{"tool_input":{"command":"git push --force-with-lease origin agent/issue-408-r2"}}'
-allows $G '{"tool_input":{"command":"git push --force-with-lease=agent/issue-408-r2 origin agent/issue-408-r2"}}'
-allows $G '{"tool_input":{"command":"git push --force-with-lease origin HEAD:agent/issue-12-r3"}}'
 blocks $G '{"tool_input":{"command":"git push --force-with-lease origin main"}}'
 blocks $G '{"tool_input":{"command":"git push --force-with-lease origin agent/issue-1 main"}}'
 blocks $G '{"tool_input":{"command":"git push --force-with-lease origin :agent/issue-1"}}'
@@ -51,15 +48,12 @@ blocks $G '{"tool_input":{"command":"git push --force origin agent/issue-1"}}'
 blocks $G '{"tool_input":{"command":"git push -f origin agent/issue-1"}}'
 blocks $G '{"tool_input":{"command":"git push --force --force-with-lease origin agent/issue-1"}}'
 blocks $G '{"tool_input":{"command":"git push --force-with-lease"}}'
-allows $G '{"tool_input":{"command":"git push github main"}}'
 blocks $G '{"tool_input":{"command":"git commit -m x --no-verify"}}'
 blocks $G '{"tool_input":{"command":"git commit -m \\"x\\" --no-verify"}}'
 blocks $G '{"tool_input":{"command":"git reset --hard HEAD~1"}}'
 blocks $G '{"tool_input":{"command":"rm -rf ~"}}'
 blocks $G '{"tool_input":{"command":"rm -fr /"}}'
 blocks $G '{"tool_input":{"command":"rm --force --recursive -- /Users/test"}}'
-allows $G '{"tool_input":{"command":"git push origin feat/thing"}}'
-allows $G '{"tool_input":{"command":"git push origin main-backup"}}'
 allows $G '{"tool_input":{"command":"rm -rf ./dist"}}'
 allows $G '{"tool_input":{"command":"git commit -m \"fix: x\""}}'
 allows $G '{"tool_input":{"command":"npm install"}}'   # no pnpm-lock here
@@ -172,6 +166,34 @@ bin/create-verification-skill "$fixture" >/dev/null 2>&1 && bad "verification ge
 rm -rf "$fixture"
 
 # guard-edit
+R="$TMP/scratch"
+mkdir -p "$R" && cd "$R"
+git init -q -b feat/x .
+GIT="git -c user.name=t -c user.email=t@t"
+$GIT commit -q --allow-empty -m init
+git update-ref refs/remotes/origin/main HEAD
+GB="$HARNESS_DIR/hooks/guard-bash.sh"
+printf '// note\nconst a = 1\n' > a.ts && git add a.ts
+blocks $GB '{"tool_input":{"command":"git commit -m x"}}'
+printf '// eslint-disable-next-line no-console\nconst a = 1\n' > a.ts && git add a.ts
+allows $GB '{"tool_input":{"command":"git commit -m x"}}'
+$GIT commit -q -m ok
+blocks $GB '{"tool_input":{"command":"git push origin feat/x"}}'
+allows $GB '{"tool_input":{"command":"git push origin --delete feat/old"}}'
+allows $GB '{"tool_input":{"command":"git push --dry-run origin feat/x"}}'
+"$HARNESS_DIR/bin/gate" >/dev/null && ok || bad "gate on a tree with no applicable checks"
+allows $GB '{"tool_input":{"command":"git push origin feat/x"}}'
+allows $GB '{"tool_input":{"command":"git push github main"}}'
+allows $GB '{"tool_input":{"command":"git push --force-with-lease origin agent/issue-408-r2"}}'
+allows $GB '{"tool_input":{"command":"git push --force-with-lease=agent/issue-408-r2 origin agent/issue-408-r2"}}'
+allows $GB '{"tool_input":{"command":"git push --force-with-lease origin HEAD:agent/issue-12-r3"}}'
+allows $GB '{"tool_input":{"command":"git push origin feat/thing"}}'
+allows $GB '{"tool_input":{"command":"git push origin main-backup"}}'
+mkdir docs && echo x > docs/guide.md && git add docs && $GIT commit -q -m docs
+"$HARNESS_DIR/bin/gate" >/dev/null
+blocks $GB '{"tool_input":{"command":"git push origin feat/x"}}'
+cd "$HARNESS_DIR"
+
 E=hooks/guard-edit.sh
 blocks $E '{"tool_input":{"file_path":"/x/app/.env"}}'
 blocks $E '{"tool_input":{"file_path":"/x/app/pnpm-lock.yaml"}}'
