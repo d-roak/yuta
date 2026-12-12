@@ -2,7 +2,7 @@
 
 <one line: what this repo is and who uses it>
 
-Follows the rules in `harness` (`$HARNESS_DIR/rules`). Repo-specific additions below.
+Follows the rules in `yuta` (`$HARNESS_DIR/rules`). Repo-specific additions below.
 
 ## Stack
 <language, framework, package manager, DB, deploy target. Five lines max.>

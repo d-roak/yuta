@@ -1,5 +1,5 @@
 {
-  "name": "harness",
+  "name": "yuta",
   "owner": { "name": "d-roak" },
-  "plugins": [{ "name": "harness", "source": "./", "description": "Lifecycle rules, skills and workflows." }]
+  "plugins": [{ "name": "yuta", "source": "./", "description": "Yuta: lifecycle rules, skills, workflows and tools for coding agents." }]
 }

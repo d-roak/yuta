@@ -1,4 +1,4 @@
-# harness
+# Yuta
 
 Rules, skills and workflows for the whole lifecycle: plan, build, test, review, audit, ship.
 Written for any coding agent (Claude Code, Codex, OpenCode) — plain markdown, no tool-specific syntax.

@@ -3,8 +3,8 @@
 ## Install
 
 ```sh
-git clone git@github.com:d-roak/harness.git ~/code/harness
-~/code/harness/install.sh
+git clone git@github.com:d-roak/yuta.git ~/code/yuta
+~/code/yuta/install.sh
 ```
 
 No argument runs `all`: shared skills and tools, then Claude, Codex, OpenCode, and MCP setup.
@@ -12,10 +12,10 @@ No argument runs `all`: shared skills and tools, then Claude, Codex, OpenCode, a
 Install one target without touching the other target paths:
 
 ```sh
-~/code/harness/install.sh claude
-~/code/harness/install.sh codex
-~/code/harness/install.sh opencode
-~/code/harness/install.sh mcp
+~/code/yuta/install.sh claude
+~/code/yuta/install.sh codex
+~/code/yuta/install.sh opencode
+~/code/yuta/install.sh mcp
 ```
 
 Allowed targets: `all`, `claude`, `codex`, `opencode`, `mcp`. Unknown or extra arguments fail before writing. `mcp/install.sh` remains an MCP-only compatibility command.
@@ -52,7 +52,7 @@ The session-start hook prints your memory index. The agent reads `AGENTS.md`, th
 
 Prefix a request with `/goal` for unattended execution. The agent selects safe assumptions, then plans when needed, implements, reviews, and verifies without waiting. It pauses for missing access, unsafe ambiguity, destructive or irreversible work, production actions, credential or access changes, external writes, and the explicit git actions in `rules/common/git.md`.
 
-Existing installs: re-run `~/code/harness/install.sh claude`. New Claude settings default to auto permission mode without its routine prompt; an existing permission mode is preserved.
+Existing installs: re-run `~/code/yuta/install.sh claude`. New Claude settings default to auto permission mode without its routine prompt; an existing permission mode is preserved.
 
 ## Uninstall
 
