@@ -29,6 +29,12 @@ repo_name="$(git rev-parse --git-common-dir | xargs dirname | xargs basename)"
 bin/memory context | grep -q "## memory: $repo_name" && ok || bad "memory context in repo"
 bin/memory rm repo-fact --repo
 
+# installer: Codex hooks file must not get Claude-only keys
+sh install.sh codex >/dev/null 2>&1
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if set(d)=={"hooks"} else 1)' "$HOME/.codex/hooks.json" && ok || bad "codex hooks.json has keys besides hooks"
+sh install.sh claude >/dev/null 2>&1
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if "permissions" in d else 1)' "$HOME/.claude/settings.json" && ok || bad "claude settings lost permissions defaults"
+
 # guard-bash
 G=hooks/guard-bash.sh
 blocks $G '{"tool_input":{"command":"git push --force origin feat"}}'
