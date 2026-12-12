@@ -14,7 +14,28 @@ print(value)
 deny() { echo "harness: blocked. $1" >&2; exit 2; }
 
 reason="$(COMMAND="$command" python3 - <<'PY'
-import os, re, shlex
+import os, re, shlex, subprocess
+
+AGENT_BRANCH = re.compile(r"agent/issue-[A-Za-z0-9._-]+")
+
+def own_agent_branches_only(args):
+    if any(arg == "-f" or arg.startswith("-f") or arg == "--force" or arg.startswith("--force=") for arg in args):
+        return False
+    if any(arg in ("--all", "--mirror", "--delete", "-d", "--tags", "--prune") for arg in args):
+        return False
+    positional = [arg for arg in args if not arg.startswith("-")]
+    refspecs = positional[1:]
+    if not refspecs:
+        branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+        return bool(AGENT_BRANCH.fullmatch(branch))
+    for spec in refspecs:
+        src, _, dst = spec.lstrip("+").partition(":")
+        if ":" in spec and not src:
+            return False
+        target = (dst or src).removeprefix("refs/heads/")
+        if not AGENT_BRANCH.fullmatch(target):
+            return False
+    return True
 
 for part in re.split(r"(?:&&|\|\||;|\n)", os.environ["COMMAND"]):
     try:
@@ -26,8 +47,9 @@ for part in re.split(r"(?:&&|\|\||;|\n)", os.environ["COMMAND"]):
     if words[:2] == ["git", "push"]:
         args = words[2:]
         if any(arg == "-f" or arg.startswith("-f") or arg == "--force" or arg.startswith("--force=") or arg.startswith("--force-with-lease") for arg in args):
-            print("No force push. Rebase locally, push a new branch if you must.")
-            raise SystemExit
+            if not own_agent_branches_only(args):
+                print("No force push. Rebase locally, push a new branch if you must. Exception: --force-with-lease to your own agent/issue-* branch.")
+                raise SystemExit
     if words[:2] in (["git", "commit"], ["git", "push"]) and "--no-verify" in words[2:]:
         print("--no-verify skips the gate. Fix what the hook complains about.")
         raise SystemExit

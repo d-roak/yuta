@@ -38,9 +38,9 @@ write_block() {
 merge_hooks() {
 	file="$1"; mkdir -p "$(dirname "$file")"
 	[ -s "$file" ] || echo '{}' > "$file"
-	HARNESS_DIR="$HARNESS_DIR" python3 - "$file" <<'PY'
+	HARNESS_DIR="$HARNESS_DIR" python3 - "$file" "${2:-}" <<'PY'
 import json, os, sys
-path, hd = sys.argv[1], os.environ["HARNESS_DIR"]
+path, hd, claude = sys.argv[1], os.environ["HARNESS_DIR"], sys.argv[2] == "claude"
 cfg = json.load(open(path))
 ours = json.loads(open(f"{hd}/hooks/hooks.json").read().replace("$HARNESS_DIR", hd))["hooks"]
 hooks = cfg.setdefault("hooks", {})
@@ -52,12 +52,13 @@ for event, entries in ours.items():
         raise SystemExit(f"{path}: hooks.{event} must be a list of hook objects")
     kept = [entry for entry in current if not any(isinstance(hook, dict) and hd in hook.get("command", "") for hook in entry["hooks"])]
     hooks[event] = kept + entries
-permissions = cfg.setdefault("permissions", {})
-if not isinstance(permissions, dict):
-    raise SystemExit(f"{path}: permissions must be an object")
-mode = permissions.setdefault("defaultMode", "auto")
-if mode == "auto":
-    cfg.setdefault("skipAutoPermissionPrompt", True)
+if claude:
+    permissions = cfg.setdefault("permissions", {})
+    if not isinstance(permissions, dict):
+        raise SystemExit(f"{path}: permissions must be an object")
+    mode = permissions.setdefault("defaultMode", "auto")
+    if mode == "auto":
+        cfg.setdefault("skipAutoPermissionPrompt", True)
 json.dump(cfg, open(path, "w"), indent=2); open(path, "a").write("\n")
 PY
 	echo "hooks  -> $file"
@@ -77,7 +78,7 @@ install_shared() {
 
 install_claude() {
 	write_block "$HOME/.claude/CLAUDE.md"
-	merge_hooks "$HOME/.claude/settings.json"
+	merge_hooks "$HOME/.claude/settings.json" claude
 	echo "claude: done"
 }
 

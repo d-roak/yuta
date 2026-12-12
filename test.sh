@@ -29,11 +29,28 @@ repo_name="$(git rev-parse --git-common-dir | xargs dirname | xargs basename)"
 bin/memory context | grep -q "## memory: $repo_name" && ok || bad "memory context in repo"
 bin/memory rm repo-fact --repo
 
+sh install.sh codex >/dev/null 2>&1
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if set(d)=={"hooks"} else 1)' "$HOME/.codex/hooks.json" && ok || bad "codex hooks.json has keys besides hooks"
+sh install.sh claude >/dev/null 2>&1
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if "permissions" in d else 1)' "$HOME/.claude/settings.json" && ok || bad "claude settings lost permissions defaults"
+
 # guard-bash
 G=hooks/guard-bash.sh
 blocks $G '{"tool_input":{"command":"git push --force origin feat"}}'
 blocks $G '{"tool_input":{"command":"git push -f"}}'
 blocks $G '{"tool_input":{"command":"git push --force-with-lease origin feat"}}'
+allows $G '{"tool_input":{"command":"git push --force-with-lease origin agent/issue-408-r2"}}'
+allows $G '{"tool_input":{"command":"git push --force-with-lease=agent/issue-408-r2 origin agent/issue-408-r2"}}'
+allows $G '{"tool_input":{"command":"git push --force-with-lease origin HEAD:agent/issue-12-r3"}}'
+blocks $G '{"tool_input":{"command":"git push --force-with-lease origin main"}}'
+blocks $G '{"tool_input":{"command":"git push --force-with-lease origin agent/issue-1 main"}}'
+blocks $G '{"tool_input":{"command":"git push --force-with-lease origin :agent/issue-1"}}'
+blocks $G '{"tool_input":{"command":"git push --force-with-lease origin HEAD:main"}}'
+blocks $G '{"tool_input":{"command":"git push --force-with-lease --all origin"}}'
+blocks $G '{"tool_input":{"command":"git push --force origin agent/issue-1"}}'
+blocks $G '{"tool_input":{"command":"git push -f origin agent/issue-1"}}'
+blocks $G '{"tool_input":{"command":"git push --force --force-with-lease origin agent/issue-1"}}'
+blocks $G '{"tool_input":{"command":"git push --force-with-lease"}}'
 allows $G '{"tool_input":{"command":"git push github main"}}'
 blocks $G '{"tool_input":{"command":"git commit -m x --no-verify"}}'
 blocks $G '{"tool_input":{"command":"git commit -m \\"x\\" --no-verify"}}'

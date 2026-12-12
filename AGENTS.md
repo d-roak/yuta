@@ -11,7 +11,7 @@ Written for any coding agent (Claude Code, Codex, OpenCode) — plain markdown, 
 - `workflows/` — which skills to chain, in what order, for a feature, a bugfix, a release.
 - `templates/` — starters for a repo: `AGENTS.md`, CI workflows.
 - `mcp/` — the MCP servers every tool gets: blender, playwright, chrome-devtools, higgsfield, fal.
-- `hooks/` — mechanical guards: no force push, no `.env` edits. Same scripts for every tool.
+- `hooks/` — mechanical guards: no force push (except `--force-with-lease` to your own `agent/issue-*` branch), no `.env` edits. Same scripts for every tool.
 - `bin/memory` — facts that outlive a session, in `~/.agents/memory`. The session-start hook shows the index.
 - `bin/create-verification-skill` — creates a repository-local runtime CLI and Feature Map for app verification.
 
