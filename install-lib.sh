@@ -28,6 +28,10 @@ write_block() {
 		echo "<!-- managed by $HARNESS_DIR/install.sh, edits here are overwritten -->"
 		sed "s|\$HARNESS_DIR|$HARNESS_DIR|g" "$HARNESS_DIR/AGENTS.md"
 		for r in "$HARNESS_DIR"/rules/common/*.md; do echo; cat "$r"; done
+		if [ "${YUTA_PERSONA:-}" = 1 ]; then
+			echo; echo "<!-- yuta:persona -->"
+			for r in SOUL IDENTITY AGENTS; do echo; cat "$HARNESS_DIR/persona/$r.md"; done
+		fi
 		echo "$END"
 	} > "$tmp"
 	mv "$tmp" "$file"
@@ -50,7 +54,8 @@ for event, entries in ours.items():
     current = hooks.get(event, [])
     if not isinstance(current, list) or any(not isinstance(entry, dict) or not isinstance(entry.get("hooks", []), list) for entry in current):
         raise SystemExit(f"{path}: hooks.{event} must be a list of hook objects")
-    kept = [entry for entry in current if not any(isinstance(hook, dict) and hd in hook.get("command", "") for hook in entry["hooks"])]
+    owned = [hd] + [p for p in os.environ.get("YUTA_LEGACY_DIRS", "").split(":") if p]
+    kept = [entry for entry in current if not any(isinstance(hook, dict) and any(o in hook.get("command", "") for o in owned) for hook in entry["hooks"])]
     hooks[event] = kept + entries
 if claude:
     permissions = cfg.setdefault("permissions", {})
@@ -71,7 +76,7 @@ install_shared() {
 	link_skills "$HOME/.config/opencode/skill"
 
 	mkdir -p "$HOME/.local/bin"
-	for tool in memory create-verification-skill gate check-hygiene; do ln -sfn "$HARNESS_DIR/bin/$tool" "$HOME/.local/bin/$tool"; done
+	for tool in memory create-verification-skill gate check-hygiene yuta; do ln -sfn "$HARNESS_DIR/bin/$tool" "$HOME/.local/bin/$tool"; done
 	echo "tools -> $HOME/.local/bin (make sure ~/.local/bin is on PATH)"
 	echo "shared: done"
 }

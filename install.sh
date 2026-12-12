@@ -1,20 +1,28 @@
 #!/usr/bin/env sh
-# Installs harness targets. Idempotent, never deletes user-owned content.
 set -eu
 
 HARNESS_DIR="$(cd "$(dirname "$0")" && pwd)"
 export HARNESS_DIR
 
-if [ "$#" -gt 1 ]; then
-	echo "usage: $0 [all|claude|codex|opencode|mcp]" >&2
-	exit 1
-fi
-
-target="${1:-all}"
+target=""
+for arg in "$@"; do
+	case "$arg" in
+		--persona) YUTA_PERSONA=1 ;;
+		*)
+			if [ -n "$target" ]; then
+				echo "usage: $0 [all|shared|claude|codex|opencode|mcp] [--persona]" >&2
+				exit 1
+			fi
+			target="$arg"
+			;;
+	esac
+done
+export YUTA_PERSONA="${YUTA_PERSONA:-}"
+target="${target:-all}"
 case "$target" in
-	all|claude|codex|opencode|mcp) ;;
+	all|shared|claude|codex|opencode|mcp) ;;
 	*)
-		echo "install: unknown target '$target'; allowed: all, claude, codex, opencode, mcp" >&2
+		echo "install: unknown target '$target'; allowed: all, shared, claude, codex, opencode, mcp" >&2
 		exit 1
 		;;
 esac
@@ -31,6 +39,7 @@ case "$target" in
 		echo "all: done"
 		echo "Codex asks you to trust new hooks once: run /hooks inside codex."
 		;;
+	shared) install_shared ;;
 	claude) install_claude ;;
 	codex) install_codex ;;
 	opencode) install_opencode ;;

@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+import json, os, shutil, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+OPS = os.path.join(ROOT, "ops")
+HOME = os.path.expanduser("~")
+sys.path.insert(0, OPS)
+import yuta_lib as L
+
+PERSONA_MARK = "<!-- yuta:persona -->"
+BACKENDS = {
+    "claude": ("claude", HOME + "/.claude/CLAUDE.md"),
+    "codex": ("codex", HOME + "/.codex/AGENTS.md"),
+    "opencode": ("opencode", HOME + "/.config/opencode/AGENTS.md"),
+}
+TOOLS = {"gate": "bin/gate", "hygiene": "bin/check-hygiene", "memory": "bin/memory", "verification-skill": "bin/create-verification-skill"}
+OPS_SCRIPTS = {
+    "dispatch": "dispatch.py", "fill": "fill.py", "launch": "launch.py", "reap": "reap.py", "close-fixed": "close_fixed.py",
+    "merge": "merge.py", "queue": "merge_queue.py", "scan": "approver_scan.py", "health": "health.py",
+    "review": "feedback/open.py", "paseo-mcp": "feedback/mcp.py", "github-token": "github_app/token.py",
+}
+USAGE = """usage: yuta <command> [args]
+
+agent
+  install [all|shared|claude|codex|opencode|mcp ...] [--persona]
+                     link skills and tools, write rules and hooks into the agent tools
+  run [claude|codex|opencode] [args]   start an agent tool with Yuta's rules loaded
+  doctor             check what is installed and configured on this machine
+  config [path|show|init]
+  version
+
+local tools
+  gate               scoped local checks for the changed files, stamps the tree
+  hygiene            no code comments, no new doc files
+  memory             facts that outlive a session
+  verification-skill <repo>
+
+factory (needs the config file, see `yuta config init`)
+  dispatch [--dry-run|--release repo#N]   start an issue-fixing agent when capacity allows
+  fill               dispatch up to the configured parallelism
+  launch <repo> <issue> [branch]
+  reap [--dry-run]   archive finished agent workspaces
+  merge <repo> <pr> [--wait]   queue an approved PR; it merges when CI is green
+  queue              merge what the queue holds, print what needs attention
+  scan [--trigger|--dry-run]   list PRs that need the approver
+  health             print host and agent problems as JSON
+  review <workspace> [--stop]
+  github-token <owner>
+  close-fixed <commit> <evidence> [left]
+"""
+
+
+def version():
+    p = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
+    return "yuta " + (p.stdout.strip() or "unknown")
+
+
+def delegate(script, args):
+    path = os.path.join(ROOT, script)
+    if script.endswith(".sh"):
+        os.execv("/bin/sh", ["sh", path] + args)
+    if script.endswith(".py") or open(path).readline().startswith("#!/usr/bin/env python"):
+        os.execv(sys.executable, [sys.executable, "-I", path] + args)
+    os.execv(path, [path] + args)
+
+
+def cmd_install(args):
+    persona = "--persona" in args
+    targets = [a for a in args if a != "--persona"] or ["all"]
+    bad = [t for t in targets if t not in ("all", "shared", "claude", "codex", "opencode", "mcp")]
+    if bad:
+        sys.exit("yuta install: unknown target %s" % ", ".join(bad))
+    env = dict(os.environ, YUTA_PERSONA="1" if persona else "")
+    order = []
+    if "all" not in targets and "shared" not in targets:
+        order.append("shared")
+    order += targets
+    for t in order:
+        r = subprocess.run(["sh", os.path.join(ROOT, "install.sh"), t], env=env)
+        if r.returncode:
+            sys.exit(r.returncode)
+    if persona and "all" not in targets:
+        print("persona included in the rules block of: " + ", ".join(t for t in targets if t in BACKENDS))
+
+
+def cmd_run(args):
+    backend = args[0] if args and args[0] in BACKENDS else (L.get("run.backend") or next((b for b, (exe, _) in BACKENDS.items() if shutil.which(exe)), None))
+    rest = args[1:] if args and args[0] in BACKENDS else args
+    if not backend or not shutil.which(BACKENDS[backend][0]):
+        sys.exit("yuta run: no agent tool found (install claude, codex or opencode)")
+    exe, rules = BACKENDS[backend]
+    try:
+        loaded = PERSONA_MARK in open(rules).read()
+    except OSError:
+        loaded = False
+    if not loaded:
+        print("yuta: persona is not loaded for %s; run `yuta install %s --persona`" % (backend, backend), file=sys.stderr)
+    os.execvp(exe, [exe] + rest)
+
+
+def mark(ok, text, detail=""):
+    print("%s %s%s" % ("ok  " if ok else "FAIL", text, (" (%s)" % detail) if detail else ""))
+    return ok
+
+
+def cmd_doctor(_):
+    good = True
+    print(version())
+    py = sys.version_info
+    good &= mark(py >= (3, 8), "python3 %d.%d" % (py.major, py.minor), "needs 3.8+")
+    for tool, needed in (("git", True), ("gh", True), ("node", False), ("paseo", False), ("claude", False), ("codex", False), ("opencode", False)):
+        found = shutil.which(tool)
+        ok = bool(found) or not needed
+        good &= ok
+        print("%s %s%s" % ("ok  " if found else ("FAIL" if needed else "skip"), tool, " -> " + found if found else ""))
+    if shutil.which("gh"):
+        r = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True)
+        good &= mark(r.returncode == 0, "gh authenticated")
+    cfg = L.config_path()
+    if L.CONFIG_ERROR:
+        good &= mark(False, "config is not valid JSON", L.CONFIG_ERROR)
+    elif os.path.exists(cfg):
+        mark(True, "config", cfg)
+    else:
+        print("skip config (none at %s; `yuta config init` creates one, only the factory needs it)" % cfg)
+    for tool in ("yuta", "gate", "check-hygiene", "memory"):
+        link = HOME + "/.local/bin/" + tool
+        good &= mark(os.path.exists(link), "~/.local/bin/" + tool, "run `yuta install shared`" if not os.path.exists(link) else "")
+    for backend, (exe, rules) in BACKENDS.items():
+        if not shutil.which(exe):
+            continue
+        try:
+            text = open(rules).read()
+        except OSError:
+            text = ""
+        block = "harness:start" in text
+        mark(block, "%s rules block" % backend, "persona " + ("on" if PERSONA_MARK in text else "off") if block else "run `yuta install %s`" % backend)
+    return 0 if good else 1
+
+
+def cmd_config(args):
+    sub = args[0] if args else "show"
+    path = L.config_path()
+    if sub == "path":
+        print(path)
+    elif sub == "show":
+        print(json.dumps(L.CFG, indent=2))
+    elif sub == "init":
+        if os.path.exists(path):
+            sys.exit("config already exists: " + path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        shutil.copy(os.path.join(ROOT, "config", "yuta.example.json"), path)
+        print("wrote " + path)
+    else:
+        sys.exit("usage: yuta config [path|show|init]")
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(USAGE, end="")
+        return 0
+    cmd, args = argv[0], argv[1:]
+    if cmd == "version":
+        print(version())
+    elif cmd == "install":
+        cmd_install(args)
+    elif cmd == "run":
+        cmd_run(args)
+    elif cmd == "doctor":
+        return cmd_doctor(args)
+    elif cmd == "config":
+        cmd_config(args)
+    elif cmd in TOOLS:
+        delegate(TOOLS[cmd], args)
+    elif cmd in OPS_SCRIPTS:
+        delegate("ops/" + OPS_SCRIPTS[cmd], args)
+    else:
+        sys.exit("yuta: unknown command '%s'; try `yuta help`" % cmd)
+    return 0
+
+
+sys.exit(main(sys.argv[1:]))

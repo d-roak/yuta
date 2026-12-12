@@ -201,6 +201,34 @@ allows $E '{"tool_input":{"file_path":"/x/app/.env.example"}}'
 allows $E '{"tool_input":{"file_path":"/x/app/src/env.ts"}}'
 allows $E '{"path":"/x/app/README.md"}'
 
+# yuta cli
+Y="$HARNESS_DIR/bin/yuta"
+"$Y" version | grep -q '^yuta ' && ok || bad "yuta version"
+"$Y" help | grep -q 'usage: yuta' && ok || bad "yuta help"
+"$Y" bogus >/dev/null 2>&1 && bad "yuta accepted an unknown command" || ok
+export YUTA_CONFIG="$TMP/cfg/config.json"
+[ "$("$Y" config path)" = "$YUTA_CONFIG" ] && ok || bad "yuta config path"
+"$Y" config init >/dev/null && [ -s "$YUTA_CONFIG" ] && ok || bad "yuta config init"
+"$Y" config init >/dev/null 2>&1 && bad "yuta config init overwrote an existing file" || ok
+"$Y" config show | grep -q '"owner": "your-github-login"' && ok || bad "yuta config show"
+rc=0; "$Y" doctor >/dev/null 2>&1 || rc=$?; [ "$rc" -le 1 ] && ok || bad "yuta doctor crashed"
+echo '{bad' > "$TMP/cfg/broken.json"
+YUTA_CONFIG="$TMP/cfg/broken.json" "$Y" doctor 2>&1 | grep -q 'config is not valid JSON' && ok || bad "yuta doctor on a broken config"
+YH="$install_home/yuta-cli"
+HOME="$YH" "$Y" install shared >/dev/null && [ -L "$YH/.local/bin/yuta" ] && ok || bad "yuta install shared"
+HOME="$YH" "$Y" install codex --persona >/dev/null && grep -q 'yuta:persona' "$YH/.codex/AGENTS.md" && ok || bad "yuta install --persona"
+HOME="$YH" "$Y" install codex >/dev/null && ! grep -q 'yuta:persona' "$YH/.codex/AGENTS.md" && ok || bad "persona stayed after a plain reinstall"
+HOME="$YH" "$Y" install nope >/dev/null 2>&1 && bad "yuta install accepted an unknown target" || ok
+printf '{"state_dir":"%s/state","owner":"me"}' "$TMP" > "$TMP/cfg/ops.json"
+YUTA_CONFIG="$TMP/cfg/ops.json" python3 -I -c "
+import sys; sys.path.insert(0, '$HARNESS_DIR/ops')
+import yuta_lib as L
+assert L.owner() == 'me' and L.state_path('x').startswith('$TMP/state/') and L.get('agents.max_parallel') == 2" && ok || bad "yuta_lib config merge"
+YUTA_CONFIG="$TMP/cfg/ops.json" python3 -I "$HARNESS_DIR/ops/approver_scan.py" --dry-run | grep -q '^NOTHING$' && ok || bad "approver scan with no repos"
+YUTA_CONFIG="$TMP/cfg/ops.json" python3 -I "$HARNESS_DIR/ops/health.py" | python3 -c 'import json,sys; assert isinstance(json.loads(sys.stdin.read()), dict)' && ok || bad "health output"
+YUTA_CONFIG="$TMP/cfg/ops.json" python3 -I "$HARNESS_DIR/ops/merge_queue.py" >/dev/null && ok || bad "merge queue on an empty queue"
+unset YUTA_CONFIG
+
 # session-start prints something and never fails
 hooks/session-start.sh | grep -q 'harness:' && ok || bad "session-start"
 

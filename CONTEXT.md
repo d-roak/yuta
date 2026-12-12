@@ -6,7 +6,7 @@ The installation module applies harness-managed setup to one or more install tar
 
 ## Install Target
 
-An install target is one named destination: `claude`, `codex`, `opencode`, or `mcp`. `all` runs the shared phase and every install target.
+An install target is one named destination: `claude`, `codex`, `opencode`, or `mcp`. `all` runs the shared phase and every install target; `shared` runs the shared phase alone.
 
 ## Shared Phase
 
