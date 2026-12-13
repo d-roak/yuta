@@ -296,6 +296,8 @@ class YutaTests(unittest.TestCase):
             "git push --force --force-with-lease origin agent/issue-1",
             "git push --force-with-lease",
             'git commit -m "fix: x" --no-verify',
+            'git commit -m "fix: x" -m "Assisted-by: Claude <noreply@anthropic.com>"',
+            'git commit -m "fix: x" --author "Yuta <noreply@anthropic.com>"',
             "git reset --hard HEAD~1",
             "rm -rf ~",
             "rm -fr /",

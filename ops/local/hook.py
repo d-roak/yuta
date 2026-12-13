@@ -66,6 +66,9 @@ def own_agent_branches_only(args: list[str], cwd: Path) -> bool:
     return True
 
 
+ATTRIBUTION = re.compile(r"(?i)co-authored-by|assisted-by|generated with|noreply@anthropic\.com|--author[= ]\S*(claude|anthropic)")
+
+
 def git_denial(words: list[str], cwd: Path) -> str | None:
     action = words[1]
     args = words[2:]
@@ -82,6 +85,8 @@ def git_denial(words: list[str], cwd: Path) -> str | None:
                 result = yuta(*command, cwd=cwd)
                 if result.returncode:
                     return result.stderr.strip() or f"yuta {check} failed."
+    if action == "commit" and ATTRIBUTION.search(" ".join(args)):
+        return "Commits are authored by the owner or the droak-yuta app. No Claude or Anthropic author, co-author or trailer."
     if action == "commit" and not set(args).intersection(("--amend", "-n")):
         result = yuta("hygiene", "--staged", cwd=cwd)
         if result.returncode:
