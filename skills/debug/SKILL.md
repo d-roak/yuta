@@ -11,14 +11,14 @@ description: Take a bug report, failing test, stack trace, or broken CI run to a
 2. **Localise.** Narrow the failing input and code path. For substantive bugs, use history, isolation, or structured logs.
 3. **Root cause.** Write one sentence: "X happens because Y." If the sentence has "sometimes" or "probably", keep going.
 4. **Regression check.** Add a focused test when logic needs one; otherwise preserve a runnable reproduction that fails before the fix.
-5. **Fix** the cause. Not the symptom, not the caller. If the fix is in a dependency, pin and file upstream.
+5. **Fix** the cause. Not the symptom, not the caller. Verify dependency fixes against the failing case. Request authorization before contacting maintainers.
 6. **Proof.** Run the focused regression check for a localized fix. Run the full gate for substantive or risk-bearing work. Paste output.
-7. **Look sideways.** For substantive bugs, inspect the same pattern elsewhere. Fix the same shape now; otherwise file an issue.
+7. **Look sideways.** For substantive bugs, inspect the same pattern elsewhere. Fix affected callers within scope. Report unrelated findings separately.
 
 ## Rules
-- Never retry-loop a flaky test. Fix it or delete it and say which.
+- Preserve regression coverage when repairing flaky checks. Report unresolved failures.
 - Never widen a type or catch an exception to make red go away.
-- CI red on a PR you did not write: still fix it. No hand-holding needed.
+- Investigate failures in assigned PRs. Separate pre-existing failures from regressions.
 - Report faithfully. If it still fails, show the output.
 
 ## Not this skill

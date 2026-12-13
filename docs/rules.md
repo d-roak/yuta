@@ -9,7 +9,7 @@ Concatenated into the managed block by `yuta install`, so every session starts w
 | File | Covers |
 |---|---|
 | `workflow.md` | proportional work paths, autonomy boundaries, proof level, scope, simplicity |
-| `git.md` | never commit or push unasked, one instruction one action, conventional commits, no attribution |
+| `git.md` | interactive permissions, assigned roles, review scope and commit conventions |
 | `style.md` | code style, negative-space programming, prose without AI tells |
 | `testing.md` | seams, rejections, real deps, runners, the gate |
 | `security.md` | secrets, boundaries, auth, SQL, least privilege, when to `audit` |
@@ -31,4 +31,4 @@ Not loaded by default. `AGENTS.md` tells the agent to read the file on first con
 
 ## Editing rules
 
-A rule earns its line by being broken once. Add it with the reason. Remove rules that a hook now enforces mechanically, unless the wording still helps the agent understand why.
+Prefer executable checks for repeated errors. Keep guidance for decisions that require judgment.

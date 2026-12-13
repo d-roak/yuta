@@ -13,7 +13,7 @@ For an obvious localized change, run the narrowest check that could fail because
 
 ## Full verification
 
-1. **Gate.** Run `yuta gate --worktree` for uncommitted changes. Run `yuta gate` on the committed tree for the push stamp. Then, only for substantive work, the repo's full chain from `AGENTS.md` or `package.json`. If none: `typecheck && lint && test && build`. Rust: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`. Solidity: `forge fmt --check && forge test`.
+1. **Gate.** Run `yuta gate --worktree` for uncommitted changes. Run `yuta gate` on the committed tree for the push stamp. Run required checks missing from the gate plan. Use the project’s own commands.
 2. **Behaviour.** For user-visible work, run it. A server gets a curl. A page gets opened in the browser. A CLI gets invoked with the new flag. Compare against main when the substantive change alters behaviour.
 3. **Negative check.** Exercise the rejection path when code accepts untrusted input or changes a stated invariant.
 4. **Scope check.** `git status` and `git diff --stat`. Every changed file is explained by the task. Nothing generated, nothing stray.
@@ -22,7 +22,7 @@ For an obvious localized change, run the narrowest check that could fail because
 ## Rules
 - Use full verification for substantive or risk-bearing work.
 - Never write "tests pass" without output.
-- Screenshots are for your own eyes. Verify, then delete them.
+- Keep sanitized evidence outside version control through review. Remove temporary captures once review is complete.
 - A failing check is a report, not a reason to weaken the check.
 
 ## Not this skill

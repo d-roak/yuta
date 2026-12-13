@@ -110,12 +110,9 @@ def plan(root: str, changed: list[str]) -> list[list[str]]:
     pkg = os.path.join(root, "package.json")
     if web and os.path.exists(pkg):
         scripts = json.loads(Path(pkg).read_text()).get("scripts", {})
-        runner = (
-            "pnpm" if os.path.exists(os.path.join(root, "pnpm-lock.yaml")) else "npm"
-        )
         cmds += [
-            [runner, "run", s]
-            for s in ("typecheck", "lint", "check", "test")
+            ["pnpm", "run", s]
+            for s in ("typecheck", "lint", "check", "test", "build")
             if s in scripts
         ]
     py = [c for c in changed if c.endswith(".py")]

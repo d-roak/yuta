@@ -6,6 +6,8 @@ HOME = os.path.expanduser("~")
 OPS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(OPS)
 
+MERGE_PENDING = 4
+
 DEFAULTS = {
     "owner": "",
     "state_dir": "~/.local/state/yuta",
@@ -105,13 +107,24 @@ def ops_path(*parts):
 def yuta(*args: str) -> list[str]:
     return [sys.executable, "-I", os.path.join(ROOT, "bin", "yuta"), *args]
 
-REVIEW_PAGE = "Build the PR review page from {ops}/prompts/feedback.md, run the feedback helper, open the tabs, and end your turn with the verdict, URLs and reply codes."
-SUMMARY = ("End your turn with the PR link and a three-line summary (what changed, local gate result, what is left out); the approver merges this repo's PRs. "
-           "If the change is user-visible UI, build the review page first (see {ops}/prompts/feedback.md).")
-
-def review_step(repo):
-    return (SUMMARY if repo in CFG["issues"]["auto_approve_repos"] else REVIEW_PAGE).replace("{ops}", OPS)
+def review_step(repo: str) -> str:
+    if repo in CFG["issues"]["auto_approve_repos"]:
+        return ("For UI changes include a review page with the evidence. "
+                "Hand the PR link, head SHA, results and remaining scope to the independent approver. "
+                "Never approve or merge this PR yourself.")
+    return f"Follow {OPS}/prompts/feedback.md for manual review. Wait for explicit user approval before merging."
 
 
 def revision_prefix(repo: str, number: str) -> str:
     return f"{repo.casefold()}#changes-{number}-"
+
+
+def ci_state(rollup: list[dict[str, str]] | None) -> str:
+    if rollup is None:
+        return "pending"
+    states = {(c.get("conclusion") or c.get("state") or c.get("status") or "").upper() for c in rollup}
+    if states & {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}:
+        return "failing"
+    if states - {"SUCCESS", "NEUTRAL", "SKIPPED"}:
+        return "pending"
+    return "green"

@@ -1,6 +1,6 @@
 ---
 name: memory
-description: Recall and record facts that outlive a session, using the shared file-based memory in ~/.agents/memory. Use at session start, after any user correction, and when a decision or trap is worth keeping.
+description: Recall and record facts that outlive a session, using the shared file-based memory in ~/.agents/memory. Use at session start, after a durable preference changes, and when a decision or trap is worth keeping.
 ---
 
 # memory
@@ -14,19 +14,11 @@ Memory lives in `~/.agents/memory`, never in a repo. `yuta memory` is the only w
 
 ## Record
 Write when one of these happens, not before:
-- The user corrects you. Type `feedback`. Body says what went wrong, why it matters, how to avoid it.
+- A correction requires judgment that code cannot enforce. Use `feedback` and explain when it applies.
 - A decision was made that the code does not explain. Type `project`, scope `--repo`.
 - Something cost more than ten minutes and will again. Type `project`, scope `--repo`.
 - A stable fact about the user's setup or preferences. Type `user`.
 - A URL, dashboard, ticket. Type `reference`.
-
-```sh
-yuta memory add feedback pnpm-only "Never npm or yarn, pnpm everywhere" <<'EOF'
-Ran npm install in a pnpm repo, created package-lock.json.
-Why: two lockfiles drift and CI uses pnpm --frozen-lockfile.
-How to apply: check for pnpm-lock.yaml before any install command.
-EOF
-```
 
 ## Do not record
 - What the repo already says (README, AGENTS.md, git log).

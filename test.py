@@ -408,7 +408,7 @@ class YutaTests(unittest.TestCase):
         self.config.write_text("{bad")
         self.yuta("doctor", status=1)
 
-    def test_factory_read_only_commands(self) -> None:
+    def test_automation_read_only_commands(self) -> None:
         self.config.parent.mkdir()
         self.config.write_text(
             json.dumps({"state_dir": str(self.directory / "state"), "owner": "test"})
@@ -419,6 +419,13 @@ class YutaTests(unittest.TestCase):
         self.yuta("memguard", "--help")
         self.yuta("sidecar", status=2)
         self.yuta("sidecar", sys.executable, "-c", "raise SystemExit(7)", status=7)
+
+    def test_workspace_gate_uses_pnpm_without_a_local_lockfile(self) -> None:
+        repo = self.repo()
+        self.git(repo, "commit", "-q", "--allow-empty", "-m", "init")
+        self.git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        (repo / "package.json").write_text('{"scripts":{"build":"vite build"}}')
+        self.assertIn("pnpm run build", self.yuta("gate", "--plan", cwd=repo))
 
     def test_worktree_checks_do_not_stamp(self) -> None:
         repo = self.repo()
@@ -437,7 +444,7 @@ class YutaTests(unittest.TestCase):
         self.yuta("gate", "--worktree", cwd=repo, status=1)
 
     def test_review_trigger_rechecks_revisions(self) -> None:
-        actions = self.factory()
+        actions = self.automation()
         self.env["CI_STATE"] = "SUCCESS"
         self.env["OPEN_MAINTENANCE"] = "1"
         config = json.loads(self.config.read_text())
@@ -475,7 +482,7 @@ class YutaTests(unittest.TestCase):
         self.yuta("gate", "--check", cwd=repo, status=1)
         self.yuta("quality", "baseline", "--base", "missing", cwd=repo, status=1)
 
-    def factory(self) -> Path:
+    def automation(self) -> Path:
         repo = self.repo()
         self.git(repo, "commit", "-q", "--allow-empty", "-m", "base")
         self.config.parent.mkdir()
@@ -504,12 +511,24 @@ import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
 pr = dict(number=5, state="OPEN", headRefName="agent/issue-4", headRefOid=os.environ["HEAD_OID"],
-          baseRefName="main", author={"login":"worker"}, labels=[], isDraft=False,
+          baseRefName="main", author={"login":"worker"}, labels=[{"name":"hold"}] if os.environ.get("HELD") else [], isDraft=False,
           mergeable="MERGEABLE", mergeStateStatus="CLEAN", isCrossRepository=False,
           url="example", statusCheckRollup=[{"state":os.environ["CI_STATE"]}])
-if args[:2] == ["pr","view"]:
+if args[:2] == ["workspace", "ls"]:
+    print(json.dumps([{"isolation":"worktree","cwd":os.environ["WORKSPACE"],"workspaceId":"workspace","project":"web"}]))
+elif args[:2] == ["pr","list"] and "WORKSPACE" in os.environ:
+    print(json.dumps([dict(pr, headRefName="agent/issue-4", body="Refs #4")]))
+elif args[:2] == ["pr","list"] and os.environ.get("RETRY"):
+    print(json.dumps([dict(pr, state="MERGED"),dict(pr, headRefName="agent/issue-42")]))
+elif args[:2] == ["issue","list"] and os.environ.get("RETRY"):
+    print(json.dumps([{"number":4,"author":{"login":"owner"},"labels":[{"name":"rust"}]}]))
+elif args[:2] == ["issue","view"]:
+    print(json.dumps({"number":4,"author":{"login":"owner"},"labels":[],"comments":[],"state":"OPEN"}))
+elif args[:2] == ["pr","view"]:
+    if os.environ.get("FAIL_PR_READ"):
+        sys.exit(1)
     print(json.dumps(pr))
-elif args[:2] == ["pr","merge"] or args[0] == "run":
+elif args[:2] in (["pr","merge"], ["issue","close"], ["workspace","archive"]) or args[0] == "run":
     with (Path.home() / "actions").open("a") as stream:
         print(json.dumps(args), file=stream)
 elif args[0] == "usage":
@@ -520,7 +539,7 @@ elif args[0] == "ls" or args[1] == "list":
     print("[]")
 elif args[:2] == ["repo","view"]:
     print("app")
-elif args[:2] != ["pr","diff"]:
+elif args[:2] != ["script","stop"]:
     sys.exit(2)
 """,
         )
@@ -528,8 +547,76 @@ elif args[:2] != ["pr","diff"]:
         (tool.parent / "paseo").symlink_to(tool)
         return self.home / "actions"
 
+    def test_archive_preserves_open_issue(self) -> None:
+        actions = self.automation()
+        workspace = self.home / ".paseo/worktrees/issue"
+        workspace.parent.mkdir(parents=True)
+        (self.directory / "scratch").rename(workspace)
+        self.git(workspace, "switch", "-c", "agent/issue-4")
+        self.env["WORKSPACE"] = str(workspace)
+        self.env["HEAD_OID"] = self.git(workspace, "rev-parse", "HEAD").strip()
+        self.yuta("reap")
+        self.assertEqual(
+            json.loads(actions.read_text()), ["workspace", "archive", "workspace"]
+        )
+
+    def test_retry_scope(self) -> None:
+        actions = self.automation()
+        config = json.loads(self.config.read_text())
+        config["owner"] = "owner"
+        config["issues"]["auto_approve_repos"] = []
+        config["issues"]["retry_repos"] = ["app/web"]
+        config["issues"]["no_retry"] = ["app/web#4"]
+        self.config.write_text(json.dumps(config))
+        self.env["RETRY"] = "1"
+        self.yuta("dispatch")
+        self.assertFalse(actions.exists())
+        config["issues"]["no_retry"] = []
+        self.config.write_text(json.dumps(config))
+        self.yuta("dispatch")
+        self.assertIn("agent/issue-4-r2", json.loads(actions.read_text())[-1])
+
+    def test_pending_queue_requires_original_manual_head(self) -> None:
+        actions = self.automation()
+        config = json.loads(self.config.read_text())
+        config["issues"]["auto_approve_repos"] = []
+        self.config.write_text(json.dumps(config))
+        self.yuta("merge", "app/web", "5")
+        self.env["CI_STATE"] = "UNRECOGNIZED"
+        self.yuta("queue")
+        self.env["HEAD_OID"] = "b" * 40
+        self.env["CI_STATE"] = "SUCCESS"
+        self.assertIn("app/web#5", self.yuta("queue"))
+        self.assertFalse(actions.exists())
+
+    def test_pending_queue_resumes(self) -> None:
+        actions = self.automation()
+        self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"])
+        self.yuta("queue")
+        self.assertFalse(actions.exists())
+        self.env["FAIL_PR_READ"] = "1"
+        self.yuta("queue")
+        del self.env["FAIL_PR_READ"]
+        self.env["CI_STATE"] = "SUCCESS"
+        self.yuta("queue")
+        self.assertEqual(json.loads(actions.read_text())[-1], self.env["HEAD_OID"])
+
+    def test_held_pr_remains_blocked(self) -> None:
+        actions = self.automation()
+        self.env.update(HELD="1", OPEN_MAINTENANCE="1", CI_STATE="SUCCESS")
+        self.assertEqual(self.yuta("scan", "--dry-run").strip(), "NOTHING")
+        self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"], status=1)
+        self.assertFalse(actions.exists())
+
+    def test_unavailable_app_does_not_switch_accounts(self) -> None:
+        actions = self.automation()
+        self.env["CI_STATE"] = "SUCCESS"
+        self.write(".config/yuta-github-app/app.json", "{}")
+        self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"], status=1)
+        self.assertFalse(actions.exists())
+
     def test_automatic_review(self) -> None:
-        actions = self.factory()
+        actions = self.automation()
         head = self.env["HEAD_OID"]
         merge = ("merge", "app/web", "5")
         self.yuta(*merge, status=1)
@@ -549,7 +636,7 @@ elif args[:2] != ["pr","diff"]:
         )
 
     def test_automatic_maintenance(self) -> None:
-        actions = self.factory()
+        actions = self.automation()
         self.yuta("maintain", "--dry-run")
         self.assertFalse(actions.exists())
         self.yuta("dispatch")
@@ -558,7 +645,7 @@ elif args[:2] != ["pr","diff"]:
         self.assertIn("maintenance: app/web", json.loads(actions.read_text()))
 
     def test_maintenance_review_dry_run(self) -> None:
-        actions = self.factory()
+        actions = self.automation()
         self.env["CI_STATE"] = "SUCCESS"
         self.env["OPEN_MAINTENANCE"] = "1"
         config = json.loads(self.config.read_text())
@@ -569,7 +656,7 @@ elif args[:2] != ["pr","diff"]:
         self.assertFalse(actions.exists())
 
     def test_revision_cannot_merge_or_skip_capacity(self) -> None:
-        actions = self.factory()
+        actions = self.automation()
         head = self.env["HEAD_OID"]
         config = json.loads(self.config.read_text())
         config["agents"]["max_parallel"] = 0
@@ -584,7 +671,7 @@ elif args[:2] != ["pr","diff"]:
         self.assertEqual(len(actions.read_text().splitlines()), 1)
 
     def test_revision_budget(self) -> None:
-        actions = self.factory()
+        actions = self.automation()
         for char, status in (("a", 0), ("a", 0), ("b", 0), ("c", 1)):
             self.env["HEAD_OID"] = char * 40
             self.yuta(

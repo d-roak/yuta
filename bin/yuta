@@ -42,14 +42,14 @@ local tools
   test               run Yuta's regression suite
   hook <event>       run an installed agent hook
 
-factory (needs the config file, see `yuta config init`)
+repository automation (configure with `yuta config init`)
   dispatch [--dry-run|--release repo#N]   start an issue-fixing agent when capacity allows
   fill               dispatch up to the configured parallelism
   launch <repo> <issue> [branch]
   reap [--dry-run]   archive finished agent workspaces
   maintain [--dry-run]   dispatch one daily cleanup when capacity allows
   changes <repo> <pr> <head> <finding>   request a focused revision
-  merge <repo> <pr> [--reviewed HEAD] [--wait]   queue an approved PR; it merges when CI is green
+  merge <repo> <pr> [--reviewed HEAD]   queue an approved PR; it merges when CI is green
   queue              merge what the queue holds, print what needs attention
   scan [--trigger|--dry-run]   list PRs that need the approver
   health             print host and agent problems as JSON
@@ -117,7 +117,7 @@ def cmd_doctor(_):
     elif os.path.exists(cfg):
         mark(True, "config", cfg)
     else:
-        print("skip config (none at %s; `yuta config init` creates one, only the factory needs it)" % cfg)
+        print("skip config (none at %s; `yuta config init` creates one, only repository automation needs it)" % cfg)
     installed = os.path.isfile(HOME + "/.local/bin/yuta")
     good &= mark(installed, "~/.local/bin/yuta", "" if installed else "run `yuta install shared`")
     for backend, (exe, rules) in BACKENDS.items():

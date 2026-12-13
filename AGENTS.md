@@ -1,53 +1,21 @@
 # Yuta
 
-Rules, skills and workflows for the whole lifecycle: plan, build, test, review, audit, ship.
-Written in plain Markdown for Claude Code and Codex.
+Shared engineering rules and workflows for Claude Code and Codex.
 
-## How this is organised
+- `rules/common/` applies to every task. The installer includes these rules in the managed instructions. Read the files directly if the managed block is missing.
+- Read the relevant language rules in `$HARNESS_DIR/rules/` before working in that language. For visual work use `design.md` and, when generating media, `media.md`.
+- `skills/` contains procedures. `workflows/` selects them by task. Use the lightest path that covers the risk. Follow the Git permissions in `rules/common/git.md`.
+- `templates/` holds repository starters and app verification controls. `hooks/` connects the agent tools to Yuta's guards, formatter and session context.
 
-- `rules/common/` — always on. Workflow, git, style, testing, security.
-- `rules/<lang>.md` — read on demand. typescript, rust, python, solidity, infra, and for anything visual: design, media.
-- `skills/<name>/SKILL.md` — a procedure the agent runs on demand. Each one says when to use it and what it does not cover.
-- `workflows/` — which skills to chain, in what order, for a feature, a bugfix, a release.
-- `templates/` — starters for a repo: `AGENTS.md`, CI workflows.
-- `hooks/` configures Claude Code and Codex to call `yuta hook` for Git and file guards, formatting, and session context.
-- `yuta memory` stores facts in `~/.agents/memory` and prints the index at session start.
-- `yuta gate` stamps scoped checks per tree. `yuta hygiene` checks for code comments and new docs. The Git guard enforces both.
-- `yuta verification-skill` creates app-owned Python controls and a Feature Map. Run the controls with `yuta verify-app`.
+## Commands
 
-Run Yuta's Python scripts through `yuta <command>`. Use the provider CLIs listed in `$HARNESS_DIR/docs/getting-started.md` for browsers, Blender, and media generation.
+Run Yuta through `yuta <command>`. Use `yuta help` for available commands and `$HARNESS_DIR/docs/getting-started.md` for external tools. `$HARNESS_DIR` refers to the Yuta checkout.
 
-## The lifecycle
+- `yuta gate --worktree` checks uncommitted work. `yuta gate` verifies a clean committed tree and records its push stamp. `yuta hygiene` checks new comments and documentation.
+- `yuta quality diff` reports new findings against the merge base. Use `simplify` for the active diff and `maintain` for independent cleanup.
+- `yuta verification-skill` creates app-owned controls and a Feature Map. Run them with `yuta verify-app`.
+- `yuta memory` stores durable context. Use `correct` to prevent recurring failures.
 
-```
-plan  →  tdd / implement  →  review  →  verify  →  ship
-                 ↑ debug (when something is broken)
-                 ↑ audit (before anything touches money, auth or prod)
-```
+## Working on Yuta
 
-Skills map to those stages one to one. `memory` runs underneath: recall at start, record after a correction.
-
-Creative work has its own stages: `brand` → `copy` → `imagegen` / `videogen` / `blender` → `design` → `implement`. Same review and verify gates. See `workflows/landing-page.md`, `media.md`, `3d.md`. A feature goes through all of them. A typo fix goes through `verify` and `ship`.
-
-## Non-negotiables
-
-Read `rules/common/*.md`. The short version:
-
-1. Plan major features or refactors, architectural/schema/API changes, redesigns, and materially ambiguous work. Execute routine, clear changes in stable codebases directly. `/goal` means finish autonomously under `rules/common/workflow.md`.
-2. Nothing is done until it is proven: run a targeted check for obvious localized work, the full gate for substantive or risk-bearing work. Show the output.
-3. Default: feature branch, PR, green CI/review, merge. Never commit, push, open a PR, or merge unless told to. Direct `main` actions need an explicit request for that exact action.
-4. Simplest change that works. No abstractions for one caller. Delete before you add.
-5. Reject bad input loudly. No silent fallbacks, no empty catch.
-6. Phosphor icons, pnpm, Vitest, Prettier. Not Lucide, npm, Jest, Biome.
-7. No slop. Text passes `writing.md`, interfaces pass `design.md`, generated media passes `media.md`. The model's default output is the thing to avoid.
-8. No comments in code and no docs in repos. Docs live in the docs repo; gaps they describe become issues. See `style.md`.
-
-## Stack
-
-TypeScript first, frontend and backend (pnpm, React, Vite, Tailwind, shadcn, Hono, Drizzle, Better Auth, TanStack).
-Rust for systems programming and backends where performance matters (axum, sqlx, tokio). Solidity via Foundry. Python where a library forces it (uv, pytest).
-Postgres. Docker + Dokploy for self-hosted, Vercel and GitHub Pages for static, GitHub Actions for CI.
-
-## Language
-
-`HARNESS_DIR` is where this repo lives. Read `$HARNESS_DIR/rules/<lang>.md` on first contact with a language in a session.
+Only in the Yuta repository, the CLI and automation use Python and the standard library. Run `yuta test` for the regression suite. Yuta's own gate includes it. Keep shipped skills, templates, rules and their existing reference pages consistent.

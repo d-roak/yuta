@@ -12,21 +12,6 @@ Personal, file-based, outside every repo, shared by every tool.
     <slug>.md
 ```
 
-A fact:
-
-```md
----
-name: pnpm-only
-description: Never npm or yarn, pnpm everywhere
-type: feedback
-created: 2026-09-07
----
-
-Ran npm install in a pnpm repo, created package-lock.json.
-Why: two lockfiles drift and CI uses pnpm --frozen-lockfile.
-How to apply: check for pnpm-lock.yaml before any install command.
-```
-
 Types: `user` (who you are, preferences), `feedback` (a correction and how to avoid it), `project` (a decision or trap the code does not explain), `reference` (a URL, ticket, dashboard).
 
 ## Commands
@@ -46,7 +31,7 @@ yuta memory context                                      global + current repo i
 
 1. Session start: the hook runs `yuta memory context`. The agent sees the indexes, not the bodies.
 2. During work: the agent opens a fact only when its description matches the task.
-3. After a correction: the agent runs `yuta memory add feedback ...`. This is the rule in `workflow.md`, and the `memory` skill spells it out.
+3. Use `correct` to prevent recurrence. Record a durable preference with `yuta memory add feedback` only when judgment is needed.
 4. Wrong fact: `yuta memory rm`. No tombstones.
 
 ## Why not in the repo

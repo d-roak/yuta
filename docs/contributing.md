@@ -2,8 +2,8 @@
 
 ## A skill
 
-1. `mkdir skills/<name>`, write `SKILL.md` with `name` and `description` frontmatter. Description ends with "Use when ...".
-2. Body: When, Steps or Rules, Not this skill. Under a page.
+1. `mkdir skills/<name>`, write `SKILL.md` with `name` and `description` frontmatter. Explain when the skill applies.
+2. Keep instructions concise. Specify the scope, steps and evidence needed.
 3. Add a row to `docs/skills.md` and, if it is a lifecycle stage, `docs/lifecycle.md`.
 4. Run `yuta install` to link it. Run `yuta test`.
 
@@ -13,7 +13,7 @@ Run `yuta verification-skill <repo>`. It writes an app-owned `.claude/skills/ver
 
 ## A rule
 
-Add the line with a one-clause reason to the right file in `rules/`. Common if it applies to every language, otherwise the language file. Re-run `yuta install` so the managed block picks it up.
+Use `correct` first. For decisions requiring judgment, edit the relevant file in `rules/`. Common if it applies to every language, otherwise the language file. Re-run `yuta install` so the managed block picks it up.
 
 ## A hook
 
@@ -27,4 +27,4 @@ Add the setup steps and example commands to the relevant skill and [External CLI
 
 ## Style
 
-Same rules as the code: direct, specific, no filler. The `style.md` banned-word list applies to docs and skills too.
+Same rules as the code: direct, specific, no filler. The `writing.md` banned-word list applies to docs and skills too.

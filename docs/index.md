@@ -1,4 +1,4 @@
-# harness docs
+# Yuta
 
 - [Getting started](getting-started.md) covers installation, external CLIs, and repo setup.
 - [lifecycle.md](lifecycle.md) — the stages and which skill owns each

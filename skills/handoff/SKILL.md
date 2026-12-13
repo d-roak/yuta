@@ -17,7 +17,7 @@ Under 300 words. Written for someone who has the repo but not this conversation.
 
 ## Where
 - Reply text if the same user continues.
-- The GitHub issue if one exists.
+- Update an existing GitHub issue only if authorized.
 - Never a file committed to the repo.
 
 ## Not this skill

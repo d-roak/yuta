@@ -11,7 +11,7 @@ Follows the rules in `yuta` (`$HARNESS_DIR/rules`). Repo-specific additions belo
 ```
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ```
-Nothing is done until this passes. Paste the tail.
+Replace this example with the repository checks. Use a focused check for local edits and the full gate for substantive changes.
 
 ## Layout
 <three to six lines: where things live and the one convention that is not obvious>

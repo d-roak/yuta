@@ -94,19 +94,18 @@ def candidate(repo, state):
         if m and any(int(d) in open_nums for d in re.findall(r"#(\d+)", m.group(1))):
             continue
         key, branch = "%s#%d" % (repo, n), "agent/issue-%d" % n
-        if key in state or branch in tried:
-            rust = "rust" in labels
-            if not rust:
-                if repo not in RETRY_REPOS or key in NO_RETRY:
-                    continue
-                if not any(p["state"] == "MERGED" and p["headRefName"].startswith("agent/issue-%d" % n) for p in prs):
-                    continue
-            if any(h.startswith("agent/issue-%d" % n) for h in open_heads):
+        issue_branches = {h for h in tried if h == branch or h.startswith(branch + "-r")}
+        if key in state or issue_branches:
+            if repo not in RETRY_REPOS or key in NO_RETRY:
+                continue
+            if not any(p["state"] == "MERGED" and p["headRefName"] in issue_branches for p in prs):
+                continue
+            if issue_branches & open_heads:
                 continue
             k = 2
-            while "%s@r%d" % (key, k) in state:
+            while "%s@r%d" % (key, k) in state or f"{branch}-r{k}" in tried:
                 k += 1
-            if k > (12 if rust else 4):
+            if k > 4:
                 continue
             last = state.get(key if k == 2 else "%s@r%d" % (key, k - 1), "")
             try:

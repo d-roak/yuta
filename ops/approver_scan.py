@@ -7,7 +7,6 @@ STATE = L.state_path("approver-seen.json")
 CONF = L.CFG["approver"]
 REPOS = CONF["repos"]
 AUTHORS = set(L.CFG["merge"]["authors"])
-BAD = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 RECHECK = 6 * 3600
 
 def run(*cmd, timeout=90):
@@ -19,22 +18,6 @@ def gh_json(*args):
         raise RuntimeError(p.stderr.strip()[:200])
     return json.loads(p.stdout)
 
-def ci_state(rollup):
-    states = [(c.get("conclusion") or c.get("state") or c.get("status") or "").upper() for c in rollup or []]
-    if any(s in BAD for s in states):
-        return "failing"
-    if any(s in ("", "PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING") for s in states):
-        return "pending"
-    return "green"
-
-def hold_is_current(repo, pr, head):
-    events = gh_json("api", "repos/%s/issues/%s/events" % (repo, pr), "--paginate")
-    stamps = [e["created_at"] for e in events if e.get("event") == "labeled" and (e.get("label") or {}).get("name") == "hold"]
-    if not stamps:
-        return True
-    commit = gh_json("api", "repos/%s/commits/%s" % (repo, head))
-    return commit["commit"]["committer"]["date"] <= max(stamps)
-
 def running_issue_agents():
     if not (os.path.exists(L.paseo_bin()) or shutil.which(L.paseo_bin())):
         return set()
@@ -43,7 +26,7 @@ def running_issue_agents():
     by_name.update(CONF.get("title_aliases", {}))
     out = set()
     for a in json.loads(p.stdout or "[]"):
-        if str(a.get("status")).lower() in ("running", "idle"):
+        if str(a.get("status")).lower() == "running":
             m = re.match(r"issues: (\S+) #(\d+)", a.get("name", ""))
             if m and m.group(1) in by_name:
                 out.add((by_name[m.group(1)], m.group(2)))
@@ -75,21 +58,19 @@ def scan():
             if not eligible_branch(repo, branch) or d["number"] <= CONF["min_pr"].get(repo, 0):
                 continue
             key = "%s#%d" % (repo, d["number"])
-            ci = ci_state(d["statusCheckRollup"])
+            ci = L.ci_state(d["statusCheckRollup"])
             held = any(l["name"] == "hold" for l in d["labels"])
             conflict = d["mergeable"] == "CONFLICTING"
             tup = [d["headRefOid"], ci, conflict, held]
             live[key] = {"tuple": tup, "at": (seen.get(key) or {}).get("at", 0)}
-            if ci == "pending":
-                continue
-            if held and hold_is_current(repo, d["number"], d["headRefOid"]):
+            if held or ci == "pending":
                 continue
             m = re.match(r"agent/issue-(\d+)", branch)
             if ci == "failing" and m and (repo, m.group(1)) in agents:
                 continue
             prev = seen.get(key)
             age = time.time() - prev["at"] if prev else None
-            if prev and prev["tuple"] == tup and age < (RECHECK if ci == "green" and not conflict else 10 ** 9):
+            if prev and prev["tuple"] == tup and age < RECHECK:
                 continue
             work.append(key)
             live[key]["at"] = int(time.time())

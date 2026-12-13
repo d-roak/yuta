@@ -15,7 +15,7 @@ Read the full diff for the exact head and inspect adjacent implementations and c
 
 Block concrete regressions, duplicated rules, abandoned callers and unnecessary state when you can identify the simpler equivalent. Cite the location, impact and required fix. Treat style preferences as advisory. Ask whether copying this pattern would spread an error.
 
-For a blocker run `yuta changes <repo> <pr> <full-head> "<file:line and required fix>"`. Stop the merge. Review the new head from scratch. Escalate after two revision rounds. Use `correct` for recurring findings.
+For an assigned automatic review, group all blockers for this head into one request. Run `yuta changes <repo> <pr> <full-head> "<file:line and required fix>"`. Stop the merge. Review the new head from scratch. Escalate after two revision rounds. Use `correct` for recurring findings.
 
 Only the assigned independent approver with existing merge authority may attest both passes with `yuta merge <repo> <pr> --reviewed <full-head>`. Never attest a head you implemented or a revised head you have not reviewed. A review grants no new Git authority.
 
@@ -34,10 +34,10 @@ Only the assigned independent approver with existing merge authority may attest 
 - Nothing committed that should not be: `.env`, credentials, generated files.
 
 ## Pass 3: delete
-- Abstractions with one caller. Config for constants. Dead flexibility.
+- Look for unnecessary indirection and unused configuration. Keep boundaries that protect a real invariant.
 - A dependency added for something the stdlib or an existing dep does.
 - Tests that test the mock.
-- Any comment outside the allowed list in `rules/common/style.md`. Any doc file added to the repo.
+- Check new comments and docs against `rules/common/style.md` and repository exceptions.
 
 ## Pass 4: tests
 - Every "must not" in the spec has a test that fires.
@@ -45,7 +45,7 @@ Only the assigned independent approver with existing merge authority may attest 
 
 ## Rules
 - Read the whole diff before writing a finding. Verify each finding against the actual code, not the diff context.
-- Findings, not vibes. Name the failing input or demonstrate the equivalent simpler implementation. Otherwise mark it advisory.
+- Name the failing input or demonstrate the equivalent simpler implementation. Mark preferences advisory.
 
 ## Not this skill
 - Security-specific depth: `audit`.

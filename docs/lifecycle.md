@@ -2,10 +2,10 @@
 
 ```
 implement → targeted check
-plan → tdd / implement → review → verify → ship
+plan → tdd / implement → simplify → review → verify → ship when authorized
                  ↑ debug (something is broken)
                  ↑ audit (money, auth, data, prod)
-memory runs underneath all of it. handoff closes an unfinished session.
+Use handoff for unfinished work and correct for recurring mistakes.
 ```
 
 | Work | Path | Proof |
@@ -14,7 +14,7 @@ memory runs underneath all of it. handoff closes an unfinished session.
 | small localized bug | `debug` | focused regression |
 | substantive, cross-module, ambiguous, or architectural work | `plan` → `tdd` / `implement` → `review` → `verify` | full gate and relevant behavior checks |
 | money, auth, user-data handling, secrets, production infra | substantive path + `audit` | full gate and security checks |
-| ship | `ship` on explicit instruction | exactly the named action |
+| ship | `ship` within the assigned role or explicit request | only authorized actions |
 
 `/goal` authorizes planning, coding, review, testing, and verification without a conversational pause. Pause for missing access, ambiguity unsafe to assume, destructive or irreversible actions, production, credentials/access changes, external writes, or explicit git actions.
 
@@ -22,6 +22,8 @@ A targeted check is the narrowest relevant command or behavior check. Full verif
 
 Creative work follows `brand` → `copy` → `imagegen` / `videogen` / `blender` → `design` → `implement`. These are substantive workflows. See [`landing-page.md`](../workflows/landing-page.md), [`media.md`](../workflows/media.md), and [`3d.md`](../workflows/3d.md).
 
-## Why one skill per stage
+## Assigned automation
 
-Skills that overlap get invoked at the wrong time. Each one says what it is not for and names the sibling. The agent should never have to guess between two.
+Issue workers simplify and verify the change before opening a PR. With spare capacity and no eligible issue, dispatch can assign one maintenance task per eligible repository per UTC day. Each cleanup needs behavior checks against main.
+
+The independent approver reviews the exact head. It can request one grouped revision per head through `yuta changes`. After two rounds, escalate. A queued merge applies only to the reviewed head. Archiving a workspace leaves issue resolution to the PR's closing reference or an explicitly verified `yuta close-fixed` action.

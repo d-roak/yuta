@@ -14,7 +14,7 @@ def run(*cmd, check=True):
     return p
 
 branch = run("git", "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
-m = re.fullmatch(r"agent/issue-(\d+)", branch)
+m = re.fullmatch(r"agent/issue-(\d+)(?:-r\d+)?", branch)
 if not m:
     sys.exit("NOT CLOSED: branch %s is not agent/issue-N" % branch)
 n = m[1]

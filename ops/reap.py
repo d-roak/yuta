@@ -22,7 +22,7 @@ def inactive(cwd, branch):
                          "--json", "number,state,headRefOid,isCrossRepository", cwd=cwd) if not p["isCrossRepository"]]
     if any(p["state"] == "OPEN" for p in prs):
         return None, "PR open"
-    m = re.fullmatch(r"agent/issue-(\d+)", branch)
+    m = re.fullmatch(r"agent/issue-(\d+)(?:-r\d+)?", branch)
     closed = [p for p in prs if p["state"] == "CLOSED"]
     if not closed and not (m and js("gh", "issue", "view", m[1], "--json", "state", cwd=cwd)["state"] == "CLOSED"):
         return None, "still active (no merged or closed PR, issue open)"
@@ -45,7 +45,7 @@ def examine(w, agents, merged):
         return None, "on %s" % branch
     if cwd not in merged:
         merged[cwd] = js("gh", "pr", "list", "--state", "merged", "--head", branch, "--base", "main", "--limit", "20",
-                         "--json", "number,headRefName,headRefOid,isCrossRepository,body,url", cwd=cwd)
+                         "--json", "number,headRefName,headRefOid,isCrossRepository", cwd=cwd)
     prs = [p for p in merged[cwd] if not p["isCrossRepository"]]
     if not prs:
         return inactive(cwd, branch)
@@ -57,22 +57,6 @@ def examine(w, agents, merged):
             return p, "PR #%d merged" % p["number"]
     return None, "has commits that are not in the merged PR"
 
-def close_issue(cwd, pr):
-    m = re.fullmatch(r"agent/issue-(\d+)", pr["headRefName"])
-    if not m:
-        return ""
-    n = m[1]
-    if js("gh", "issue", "view", n, "--json", "state", cwd=cwd)["state"] != "OPEN":
-        return ", issue #%s already closed" % n
-    if DRY:
-        return ", would close issue #%s" % n
-    left = re.search(r"^#+\s*(?:remaining scope|still open|left out)[^\n]*\n(.*?)(?=^#+\s|\Z)", pr["body"] or "", re.I | re.M | re.S)
-    note = "Closed after %s was merged." % pr["url"]
-    if left and left[1].strip():
-        note += "\n\nNot covered by that PR:\n\n" + left[1].strip()
-    run("gh", "issue", "close", n, "--comment", note, cwd=cwd)
-    return ", closed issue #%s" % n
-
 def main():
     lock = open(L.state_path("issue-reap.lock"), "w")
     fcntl.flock(lock, fcntl.LOCK_EX)
@@ -83,8 +67,6 @@ def main():
         try:
             pr, why = examine(w, js(PASEO, "ls", "--json"), merged)
             name = os.path.basename(w["cwd"])
-            if pr is not None:
-                why += close_issue(w["cwd"], pr)
             if pr is None:
                 if DRY or why.startswith(("merged, but", "has commits", "unfinished")):
                     print("keep %s (%s): %s" % (name, w["project"], why))
