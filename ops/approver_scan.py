@@ -50,6 +50,8 @@ def running_issue_agents():
     return out
 
 def eligible_branch(repo, branch):
+    if repo in L.CFG["issues"]["auto_approve_repos"] and re.fullmatch(r"agent/maintain-[0-9]{8}", branch):
+        return True
     prefixes = CONF["branch_prefixes"] + CONF["extra_prefixes"].get(repo, [])
     return any(branch.startswith(p) for p in prefixes)
 
@@ -58,15 +60,17 @@ def scan():
     agents = running_issue_agents()
     work, live = [], {}
     for repo in REPOS:
+        if repo in L.CFG["issues"]["paused"]:
+            continue
         try:
             prs = gh_json("pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json",
-                          "number,headRefName,headRefOid,isCrossRepository,author,labels,mergeable,statusCheckRollup")
+                          "number,baseRefName,headRefName,headRefOid,isCrossRepository,author,labels,mergeable,statusCheckRollup")
         except Exception as err:
             print("scan %s failed: %s" % (repo, err), file=sys.stderr)
             continue
         for d in prs:
             branch = d["headRefName"]
-            if d["isCrossRepository"] or (d.get("author") or {}).get("login") not in AUTHORS:
+            if d["baseRefName"] != "main" or d["isCrossRepository"] or (d.get("author") or {}).get("login") not in AUTHORS:
                 continue
             if not eligible_branch(repo, branch) or d["number"] <= CONF["min_pr"].get(repo, 0):
                 continue
@@ -87,8 +91,6 @@ def scan():
             age = time.time() - prev["at"] if prev else None
             if prev and prev["tuple"] == tup and age < (RECHECK if ci == "green" and not conflict else 10 ** 9):
                 continue
-            if prev and prev["tuple"] != tup and age is not None and age < 120:
-                continue
             work.append(key)
             live[key]["at"] = int(time.time())
     return work, live
@@ -105,15 +107,23 @@ def main():
             save(live)
         print("NOTHING")
         return
-    if "--trigger" not in sys.argv or not CONF["trigger"]:
+    if dry or "--trigger" not in sys.argv or not CONF["trigger"]:
         print("WORK " + " ".join(work))
         return
     if CONF["busy"] and run(*CONF["busy"]).returncode == 0:
         print("WORK (approver busy, retry next scan) " + " ".join(work))
         return
-    p = run(*CONF["trigger"])
-    if p.returncode == 0 and not dry:
+    targets = [f"{key} at {live[key]['tuple'][0]}" for key in work]
+    prompt = (f"Review {', '.join(targets)} independently. Read {L.ROOT}/skills/review/SKILL.md. "
+              "Confirm the exact head before acting. Respect repository approval rules and holds. "
+              "For authorized automatic PRs use yuta changes for blockers or yuta merge with --reviewed "
+              "and the full reviewed SHA after both correctness and maintainability pass.")
+    command = [prompt if arg == "{review}" else arg for arg in CONF["trigger"]]
+    p = subprocess.run(command, capture_output=True, text=True, timeout=90,
+                       env={**os.environ, "YUTA_REVIEW_PROMPT": prompt})
+    if p.returncode == 0:
         save(live)
     print("TRIGGERED %s rc=%s" % (" ".join(work), p.returncode))
+    sys.exit(p.returncode)
 
 main()

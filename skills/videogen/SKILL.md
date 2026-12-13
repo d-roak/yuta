@@ -1,11 +1,11 @@
 ---
 name: videogen
-description: Plan and generate a short video as a sequence of consistent clips, from shot list to assembled cut, with the connected video MCP. Use for product demos, ads, explainers, social clips, and any moving image longer than one shot.
+description: Plan and generate a short video as a sequence of consistent clips, from shot list to assembled cut, with the Higgsfield CLI. Use for product demos, ads, explainers, social clips, and any moving image longer than one shot.
 ---
 
 # videogen
 
-`rules/media.md` applies. Tooling: Higgsfield MCP for generation, `imagegen` for stills and references.
+Read `rules/media.md`. Use `higgsfield model list` for video models and the `imagegen` skill for reference stills.
 
 ## 1. Brief
 Purpose, audience, where it plays (feed, site hero, pitch), length, aspect ratio, sound or silent. One line each.
@@ -23,7 +23,7 @@ Clips 4 to 8 seconds. One move per clip, one action per clip. Sum the seconds ag
 - Start each clip from a still (image-to-video) when the subject must match across cuts. Text-to-video for establishing shots only.
 
 ## 4. Generate
-One clip at a time, or a batch when the MCP supports it. Prompt is the shot-list row plus the bible, plain nouns. Watch each result at full size. Regenerate on morphing, drifting text, a new light source, a colour shift from the neighbour clip, an extra move.
+Use `higgsfield generate create --help` to check the chosen model's parameters. Run `higgsfield generate create <model> --prompt "<shot and bible>" --wait --json` with the reference image and duration flags that the model accepts. Watch each result at full size. Regenerate on morphing, drifting text, a new light source, a colour shift from the neighbour clip, an extra move.
 
 ## 5. Assemble
 Order per the shot list. Hard cuts by default. Audio in three passes: voice, music, effects. Music under the voice, effects only where an action needs weight. Captions burned in if it plays muted.

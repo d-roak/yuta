@@ -13,8 +13,8 @@ Describe the user path, shortcuts, and preconditions.
 ## Driving it with the CLI
 
 ```sh
-node .claude/skills/verify-app/control-app.mjs home
-node .claude/skills/verify-app/control-app.mjs snapshot
+yuta verify-app home
+yuta verify-app snapshot
 ```
 
 Use stable roles or data attributes. Name paths that the driver cannot reach.

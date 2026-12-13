@@ -1,14 +1,14 @@
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [ { "type": "command", "command": "$HARNESS_DIR/hooks/session-start.sh" } ] }
+      { "hooks": [ { "type": "command", "command": "$YUTA hook session-start" } ] }
     ],
     "PreToolUse": [
-      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "$HARNESS_DIR/hooks/guard-bash.sh" } ] },
-      { "matcher": "Edit|Write|MultiEdit|apply_patch", "hooks": [ { "type": "command", "command": "$HARNESS_DIR/hooks/guard-edit.sh" } ] }
+      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "$YUTA hook guard-bash" } ] },
+      { "matcher": "Edit|Write|MultiEdit|apply_patch", "hooks": [ { "type": "command", "command": "$YUTA hook guard-edit" } ] }
     ],
     "PostToolUse": [
-      { "matcher": "Edit|Write|MultiEdit|apply_patch", "hooks": [ { "type": "command", "command": "$HARNESS_DIR/hooks/format.sh" } ] }
+      { "matcher": "Edit|Write|MultiEdit|apply_patch", "hooks": [ { "type": "command", "command": "$YUTA hook format" } ] }
     ]
   }
 }

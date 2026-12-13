@@ -1,11 +1,11 @@
 ---
 name: imagegen
-description: Generate a consistent set of images, whether UI section mockups, mobile screens, brand boards, product shots or illustrations, using whatever image MCP is connected. Use whenever more than one image must read as one system.
+description: Generate a consistent set of images, whether UI section mockups, mobile screens, brand boards, product shots or illustrations, using the Higgsfield or fal CLI. Use whenever more than one image must read as one system.
 ---
 
 # imagegen
 
-`rules/media.md` applies. Tooling: the Higgsfield MCP, a fal or Replicate MCP, or whatever is registered; check `mcp/servers.json`.
+Read `rules/media.md`. Use `higgsfield model list` to choose a model and `higgsfield generate create --help` for its inputs. For fal, use `genmedia models <query> --json` and `genmedia schema <endpoint> --json`.
 
 ## 1. Count and lock
 List the deliverables with a number each. "Landing page" is six images, "full site" eight, "onboarding flow" one per screen. Say the number. Do not finish under it.
@@ -29,7 +29,7 @@ avoid:      the slop list, plus anything the previous frame did
 Vary the composition anchor: never the same one more than twice in a row, never the same background mode more than three in a row. For UI: one section per image, horizontal, each a different layout family. For mobile: device frame, safe areas, one screen per image.
 
 ## 4. Generate and inspect
-Batch when the MCP supports it. Look at every result before showing it. Regenerate on: unreadable text, nested boxes, uneven margins, drift from the palette, a near-clone of an earlier frame, any banned pattern. Never crop an old image to make a new deliverable.
+Use `higgsfield generate create <model> --prompt "<prompt>" --wait --json` or `genmedia run <endpoint> --prompt "<prompt>" --download "outputs/{request_id}_{index}.{ext}" --json`. Inspect every result before showing it. Regenerate on: unreadable text, nested boxes, uneven margins, drift from the palette, a near-clone of an earlier frame, any banned pattern. Never crop an old image to make a new deliverable.
 
 ## 5. Deliver
 Files named `NN-name.ext`. A one-line caption each: what it is and any known compromise. The bible at the top so the next person can extend the set.

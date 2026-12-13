@@ -4,8 +4,8 @@ An AI agent that works as a technical executive assistant: rules, skills, workfl
 
 ```sh
 git clone git@github.com:d-roak/yuta.git ~/code/yuta
-~/code/yuta/install.sh
-yuta doctor
+~/code/yuta/bin/yuta install
+~/.local/bin/yuta doctor
 ```
 
 `yuta install codex --persona` loads the persona too. `yuta help` lists the rest. More in [docs/index.md](docs/index.md).

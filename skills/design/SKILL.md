@@ -30,7 +30,7 @@ Write this block in the reply before any code:
 Follow `implement`. Tailwind with tokens, shadcn where it fits, Phosphor icons. Component by component, each one checked against the plan. Copy goes through `copy`.
 
 ## 5. Pre-flight
-Walk the checklist at the end of `rules/design.md`. Open the page at 375, 768, 1440. Tab through it. Toggle reduced motion. Toggle dark mode if present. Run Lighthouse or the DevTools MCP for the vitals. Paste the numbers. An unticked box means not done.
+Walk the checklist at the end of `rules/design.md`. Open the page at 375, 768, 1440. Tab through it. Toggle reduced motion. Toggle dark mode if present. Use `playwright-cli open <url>` with `resize`, `snapshot`, and `screenshot` to check the layout. Run `pnpm dlx lighthouse <url> --output=json --output-path=report.json` for the vitals. Paste the numbers. An unticked box means not done.
 
 ## Not this skill
 - Brand identity, logo, palette from nothing: `brand`.

@@ -5,11 +5,11 @@ description: Recall and record facts that outlive a session, using the shared fi
 
 # memory
 
-Memory lives in `~/.agents/memory`, never in a repo. `bin/memory` is the only writer. Every tool reads the same files.
+Memory lives in `~/.agents/memory`, never in a repo. `yuta memory` is the only writer. Every tool reads the same files.
 
 ## Recall (session start)
-1. `memory context` prints the global index and the current repo's index. The session-start hook does this for you; if it did not run, do it by hand.
-2. Open a fact (`memory show <slug> [--repo]`) only when its description is relevant to the task. The index is cheap, the bodies are not.
+1. `yuta memory context` prints the global index and the current repo's index. The session-start hook does this for you; if it did not run, do it by hand.
+2. Open a fact (`yuta memory show <slug> [--repo]`) only when its description is relevant to the task. The index is cheap, the bodies are not.
 3. A fact names a file, flag or command? Check it still exists before acting on it.
 
 ## Record
@@ -21,7 +21,7 @@ Write when one of these happens, not before:
 - A URL, dashboard, ticket. Type `reference`.
 
 ```sh
-memory add feedback pnpm-only "Never npm or yarn, pnpm everywhere" <<'EOF'
+yuta memory add feedback pnpm-only "Never npm or yarn, pnpm everywhere" <<'EOF'
 Ran npm install in a pnpm repo, created package-lock.json.
 Why: two lockfiles drift and CI uses pnpm --frozen-lockfile.
 How to apply: check for pnpm-lock.yaml before any install command.
@@ -34,8 +34,8 @@ EOF
 - Secrets. Ever.
 
 ## Maintain
-- A fact turns out wrong: `memory rm <slug>`. Do not leave it with a note.
-- Same fact twice: re-run `memory add` with the same slug, it overwrites and reindexes.
+- A fact turns out wrong: `yuta memory rm <slug>`. Do not leave it with a note.
+- Same fact twice: re-run `yuta memory add` with the same slug, it overwrites and reindexes.
 
 ## Not this skill
 - Handing over unfinished work: `handoff`.

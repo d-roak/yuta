@@ -18,7 +18,7 @@ Pause only for missing access, ambiguity that cannot be safely assumed, destruct
 - If the plan stops matching reality, re-plan without asking unless a pause boundary applies.
 
 ## Local first, CI second
-- Before every push run `gate`: it runs only the checks that touch the changed files (scoped cargo fmt, clippy and tests, the package's typecheck, lint and test scripts, ruff) and stamps the tree. The bash guard blocks a push without a stamp, and blocks commits and pushes that add comments or doc files.
+- Before every push run `yuta gate`: it runs only the checks that touch the changed files (scoped cargo fmt, clippy and tests, the package's typecheck, lint and test scripts, ruff) and stamps the tree. The bash guard blocks a push without a stamp, and blocks commits and pushes that add comments or doc files.
 - CI confirms. Never wait for it and never poll it: push, report the PR, start the next unit. A red run is a new unit of work, not a blocker for the current one.
 - Verify behaviour locally against the running app or CLI before the PR, not through CI.
 
@@ -47,7 +47,7 @@ Pause only for missing access, ambiguity that cannot be safely assumed, destruct
 - Ask: would a staff engineer approve this diff? If not, keep going.
 
 ## After a correction
-- Record it: `memory add feedback <slug> "<what>"` with why and how to avoid it in the body. If it is a repo trap everyone should know, put it in the repo's `AGENTS.md` instead. The mistake should be impossible to repeat, not just unlikely.
+- Use `correct` to prevent recurrence in the code or checks. Record judgment and preferences with `yuta memory add feedback <slug> "<what>"` and explain why in the body.
 
 ## Build the lever
 - Do the first unit manually. Repeated mechanical work earns one small script, hook, or generator plus a negative test.

@@ -1,6 +1,11 @@
-import json, os, subprocess, sys, time
+import argparse, json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
+
+parser = argparse.ArgumentParser(prog="yuta memguard")
+parser.parse_args()
+if not os.path.isfile("/proc/meminfo"):
+    parser.exit(1, "yuta memguard requires Linux /proc/meminfo\n")
 
 P = L.paseo_bin()
 env = L.paseo_env()

@@ -1,7 +1,15 @@
-import os, signal, subprocess, sys, time
+import argparse, os, signal, subprocess, sys, time
+
+parser = argparse.ArgumentParser(prog="yuta sidecar")
+parser.add_argument("command", nargs=argparse.REMAINDER)
+command = parser.parse_args().command
+if command[:1] == ["--"]:
+    command = command[1:]
+if not command:
+    parser.error("a child command is required")
 
 parent = os.getppid()
-child = subprocess.Popen(sys.argv[1:], start_new_session=True)
+child = subprocess.Popen(command, start_new_session=True)
 
 def stop(*_):
     try:

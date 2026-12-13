@@ -23,12 +23,12 @@ Each skill is one directory under `skills/` with a `SKILL.md`. Frontmatter: `nam
 | `design` | audit, dials, layout plan, pre-flight for a UI | `implement` |
 | `imagegen` | a consistent image set from a written bible | `videogen`, `design` |
 | `videogen` | shot list, references, clips, assembly | nothing |
-| `blender` | scene, materials, light, render or GLB via blender-mcp | `imagegen`, `videogen`, `implement` |
+| `blender` | scene, materials, light, render or GLB via the Blender CLI | `imagegen`, `videogen`, `implement` |
 
 ## Invocation
 
 - Claude Code: `/plan`, `/review` and so on, or the model picks one from the description.
-- Codex and OpenCode: the model reads `~/.agents/skills` (or its own dir) and picks by description. Ask by name if it does not.
+- Codex reads `~/.agents/skills` and `~/.codex/skills` and picks by description. Ask for a skill by name to select it explicitly.
 
 ## Writing style inside a skill
 

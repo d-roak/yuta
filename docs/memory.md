@@ -32,22 +32,22 @@ Types: `user` (who you are, preferences), `feedback` (a correction and how to av
 ## Commands
 
 ```
-memory add <type> <slug> "<description>" [--repo]   body on stdin
-memory list [--repo]
-memory show <slug> [--repo]
-memory search <term>
-memory rm <slug> [--repo]
-memory context                                      global + current repo index
+yuta memory add <type> <slug> "<description>" [--repo]   body on stdin
+yuta memory list [--repo]
+yuta memory show <slug> [--repo]
+yuta memory search <term>
+yuta memory rm <slug> [--repo]
+yuta memory context                                      global + current repo index
 ```
 
 `--repo` scopes to the git repo you are standing in, by directory name. Set `HARNESS_MEMORY_DIR` to move the root.
 
 ## How it flows
 
-1. Session start: the hook runs `memory context`. The agent sees the indexes, not the bodies.
+1. Session start: the hook runs `yuta memory context`. The agent sees the indexes, not the bodies.
 2. During work: the agent opens a fact only when its description matches the task.
-3. After a correction: the agent runs `memory add feedback ...`. This is the rule in `workflow.md`, and the `memory` skill spells it out.
-4. Wrong fact: `memory rm`. No tombstones.
+3. After a correction: the agent runs `yuta memory add feedback ...`. This is the rule in `workflow.md`, and the `memory` skill spells it out.
+4. Wrong fact: `yuta memory rm`. No tombstones.
 
 ## Why not in the repo
 
@@ -55,4 +55,4 @@ Memory is about you and your sessions, not the code. Committing it leaks working
 
 ## Why not a database
 
-`grep` is the query engine. The whole store is readable with `cat`. Every tool can consume it with no client. Move to something else when the index passes a few hundred lines.
+`yuta memory search` searches the fact files. The whole store is readable with `cat`. Every tool can consume it with no client. Move to something else when the index passes a few hundred lines.

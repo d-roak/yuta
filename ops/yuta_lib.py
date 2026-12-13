@@ -1,4 +1,6 @@
-import json, os, shutil
+from __future__ import annotations
+
+import json, os, shutil, sys
 
 HOME = os.path.expanduser("~")
 OPS = os.path.dirname(os.path.abspath(__file__))
@@ -100,9 +102,16 @@ def paseo_home():
 def ops_path(*parts):
     return os.path.join(OPS, *parts)
 
+def yuta(*args: str) -> list[str]:
+    return [sys.executable, "-I", os.path.join(ROOT, "bin", "yuta"), *args]
+
 REVIEW_PAGE = "Build the PR review page from {ops}/prompts/feedback.md, run the feedback helper, open the tabs, and end your turn with the verdict, URLs and reply codes."
 SUMMARY = ("End your turn with the PR link and a three-line summary (what changed, local gate result, what is left out); the approver merges this repo's PRs. "
            "If the change is user-visible UI, build the review page first (see {ops}/prompts/feedback.md).")
 
 def review_step(repo):
     return (SUMMARY if repo in CFG["issues"]["auto_approve_repos"] else REVIEW_PAGE).replace("{ops}", OPS)
+
+
+def revision_prefix(repo: str, number: str) -> str:
+    return f"{repo.casefold()}#changes-{number}-"

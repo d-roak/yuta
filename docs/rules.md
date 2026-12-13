@@ -4,7 +4,7 @@ Two layers.
 
 ## Always on: `rules/common/`
 
-Concatenated into the managed block by `install.sh`, so every session starts with them.
+Concatenated into the managed block by `yuta install`, so every session starts with them.
 
 | File | Covers |
 |---|---|

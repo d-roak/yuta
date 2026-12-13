@@ -8,9 +8,9 @@ description: Drive this application's local verification CLI and maintain its Fe
 ## Create
 
 1. Copy `config.example.json` to `config.json`. Fill the local origin, dev command, test data reset, and test-user procedure.
-2. Run `node control-app.mjs doctor`. Fix every reported prerequisite before feature work.
+2. Run `yuta verify-app doctor`. Fix every reported prerequisite before feature work.
 3. Add one Feature Map entry for each behavior this CLI drives.
-4. Prove one user path with `home`, then a snapshot. Add a negative case.
+4. Start the local app. `home` checks HTTP status and `snapshot` fingerprints the response body. Use the app driver for rendered behavior. Add a rejection case and run `yuta verify-app test`.
 
 ## Maintain
 

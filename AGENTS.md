@@ -1,7 +1,7 @@
 # Yuta
 
 Rules, skills and workflows for the whole lifecycle: plan, build, test, review, audit, ship.
-Written for any coding agent (Claude Code, Codex, OpenCode) — plain markdown, no tool-specific syntax.
+Written in plain Markdown for Claude Code and Codex.
 
 ## How this is organised
 
@@ -10,11 +10,12 @@ Written for any coding agent (Claude Code, Codex, OpenCode) — plain markdown, 
 - `skills/<name>/SKILL.md` — a procedure the agent runs on demand. Each one says when to use it and what it does not cover.
 - `workflows/` — which skills to chain, in what order, for a feature, a bugfix, a release.
 - `templates/` — starters for a repo: `AGENTS.md`, CI workflows.
-- `mcp/` — the MCP servers every tool gets: blender, playwright, chrome-devtools, higgsfield, fal.
-- `hooks/` — mechanical guards: no force push (except `--force-with-lease` to your own `agent/issue-*` branch), no `.env` edits. Same scripts for every tool.
-- `bin/memory` — facts that outlive a session, in `~/.agents/memory`. The session-start hook shows the index.
-- `bin/gate` — scoped local checks stamped per tree; `bin/check-hygiene` — no comments, no new docs. Both enforced by the bash guard.
-- `bin/create-verification-skill` — creates a repository-local runtime CLI and Feature Map for app verification.
+- `hooks/` configures Claude Code and Codex to call `yuta hook` for Git and file guards, formatting, and session context.
+- `yuta memory` stores facts in `~/.agents/memory` and prints the index at session start.
+- `yuta gate` stamps scoped checks per tree. `yuta hygiene` checks for code comments and new docs. The Git guard enforces both.
+- `yuta verification-skill` creates app-owned Python controls and a Feature Map. Run the controls with `yuta verify-app`.
+
+Run Yuta's Python scripts through `yuta <command>`. Use the provider CLIs listed in `$HARNESS_DIR/docs/getting-started.md` for browsers, Blender, and media generation.
 
 ## The lifecycle
 

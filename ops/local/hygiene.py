@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 import fnmatch, os, re, subprocess, sys
 
 SLASH = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".sol", ".go", ".java", ".c", ".h", ".cpp"}

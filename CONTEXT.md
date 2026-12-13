@@ -6,11 +6,11 @@ The installation module applies harness-managed setup to one or more install tar
 
 ## Install Target
 
-An install target is one named destination: `claude`, `codex`, `opencode`, or `mcp`. `all` runs the shared phase and every install target; `shared` runs the shared phase alone.
+`yuta install` accepts `claude` and `codex`. Either target installs shared skills and the `yuta` executable before setting up the selected agent. `all` sets up both agents. `shared` installs the executable and skills.
 
 ## Shared Phase
 
-The shared phase installs shared skills and command-line tools. Individual install targets do not run it.
+The shared phase links the shared skills and the `yuta` executable.
 
 ## Target Adapter
 
@@ -27,7 +27,3 @@ An ownership marker identifies managed content. Content without a marker remains
 ## User-Owned Collision
 
 A user-owned collision is an existing path or configuration entry that conflicts with harness content. The installer preserves it, except a conflicting non-symlink skill path stops installation.
-
-## MCP Compatibility Wrapper
-
-The MCP compatibility wrapper preserves direct MCP installation while delegating to the installation module.

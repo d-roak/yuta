@@ -3,7 +3,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
 
 if len(sys.argv) not in (3, 4) or not sys.argv[2].strip():
-    sys.exit("usage: close_fixed.py <commit on main> <evidence> [<what is left>]")
+    sys.exit("usage: yuta close-fixed <commit on main> <evidence> [<what is left>]")
 commit, evidence = sys.argv[1], sys.argv[2].strip()
 left = sys.argv[3].strip() if len(sys.argv) == 4 else ""
 

@@ -7,7 +7,17 @@ description: Review a substantive, cross-module, ambiguous, or risk-bearing diff
 
 Output is a ranked list. Most severe first. One line per finding: file:line, what is wrong, what to do instead. Nothing praised. Empty list is valid.
 
-Skip review for an obvious localized change. Its targeted check is sufficient.
+For automatic PRs always review the current head independently of the author. Local edits outside the PR flow keep the targeted path.
+
+## Automatic PRs
+
+Read the full diff for the exact head and inspect adjacent implementations and callers. Verify the worker's behavior evidence. For cleanup require equivalent before and after results. Assess correctness and maintainability separately.
+
+Block concrete regressions, duplicated rules, abandoned callers and unnecessary state when you can identify the simpler equivalent. Cite the location, impact and required fix. Treat style preferences as advisory. Ask whether copying this pattern would spread an error.
+
+For a blocker run `yuta changes <repo> <pr> <full-head> "<file:line and required fix>"`. Stop the merge. Review the new head from scratch. Escalate after two revision rounds. Use `correct` for recurring findings.
+
+Only the assigned independent approver with existing merge authority may attest both passes with `yuta merge <repo> <pr> --reviewed <full-head>`. Never attest a head you implemented or a revised head you have not reviewed. A review grants no new Git authority.
 
 ## Pass 1: correctness
 - Every branch reachable? Every error path handled or deliberately propagated?
@@ -35,7 +45,7 @@ Skip review for an obvious localized change. Its targeted check is sufficient.
 
 ## Rules
 - Read the whole diff before writing a finding. Verify each finding against the actual code, not the diff context.
-- Findings, not vibes. If you cannot name the failing input, it is a "consider", listed last.
+- Findings, not vibes. Name the failing input or demonstrate the equivalent simpler implementation. Otherwise mark it advisory.
 
 ## Not this skill
 - Security-specific depth: `audit`.

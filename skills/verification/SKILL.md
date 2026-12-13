@@ -8,9 +8,9 @@ description: Create or maintain an app-owned verification CLI and Feature Map fo
 ## Create
 
 1. Confirm the target is a Git repository.
-2. Run `create-verification-skill <repo>`.
+2. Run `yuta verification-skill <repo>`.
 3. Fill `.claude/skills/verify-app/config.json` with local-only runtime, test data reset, and test-user details. Never add credentials.
-4. Run `node .claude/skills/verify-app/control-app.mjs doctor`.
+4. Run `yuta verify-app doctor`.
 5. Add Feature Map entries for the first user path. Run it, snapshot it, then prove one rejected path.
 
 ## Maintain
@@ -21,7 +21,7 @@ description: Create or maintain an app-owned verification CLI and Feature Map fo
 
 ## Rules
 
-- The CLI belongs to the application, not the global harness.
+- The application owns its Python command handlers and configuration. The Yuta CLI loads them from the repository.
 - Commands need strict arguments, JSON output, help text, one seam test, and a Feature Map path.
 - Start read-only. External writes require an app-specific `--dry-run`, explicit approval, and test.
 - Do not add remote origins, arbitrary evaluation, uploads, feature flags, or persistent shared sessions by default.

@@ -4,7 +4,6 @@ import yuta_lib as L
 
 QUEUE = L.state_path("merge-queue.json")
 LOG = L.state_path("merge-queue.log")
-MERGE = L.ops_path("merge.py")
 MAX_AGE = 6 * 3600
 BAD = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 PENDING = {"", "PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING"}
@@ -50,7 +49,7 @@ def main():
                 notes.append("Queued merge of %s dropped: the PR has the hold label." % d["url"])
                 continue
             if d["headRefOid"] != e["head"]:
-                if e.get("patch_id") and patch_id(repo, pr) == e["patch_id"]:
+                if not e.get("reviewed") and e.get("patch_id") and patch_id(repo, pr) == e["patch_id"]:
                     e["head"] = d["headRefOid"]
                 else:
                     notes.append("Queued merge of %s dropped: its patch changed after approval, so it needs approving again." % d["url"])
@@ -72,9 +71,13 @@ def main():
             if d["mergeStateStatus"] == "BEHIND":
                 p = run("gh", "pr", "update-branch", pr, "-R", repo)
                 log("%s update-branch rc=%s" % (key, p.returncode))
-                keep[key] = e
+                if p.returncode or not e.get("reviewed"):
+                    keep[key] = e
+                else:
+                    notes.append(f"{key} updated against main, awaiting fresh review.")
                 continue
-            p = run("python3", "-I", MERGE, repo, pr, "--wait", timeout=300)
+            verdict = ["--reviewed", e["reviewed"]] if e.get("reviewed") else []
+            p = run(*L.yuta("merge", repo, pr, "--wait", *verdict), timeout=300)
             out = (p.stdout + p.stderr).strip().splitlines()
             tail = out[-1] if out else ""
             log("%s merge rc=%s %s" % (key, p.returncode, tail[:200]))
