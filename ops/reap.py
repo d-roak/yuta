@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import fcntl, json, os, re, subprocess, sys
+import fcntl, json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
 
@@ -19,16 +19,25 @@ def js(*cmd: str,cwd: str|None=None) -> list[dict]:
 def git(cwd: str,*a: str,check: bool=True) -> subprocess.CompletedProcess[str]:
     return run("git", "-C", cwd, *a, check=check)
 
-def inactive(cwd: str,branch: str) -> tuple[dict|None,str]:
+def dirty(cwd: str) -> bool:
+    return any(line != "?? .feedback/" for line in git(cwd, "status", "--porcelain").stdout.splitlines())
+
+def in_main(cwd: str) -> bool:
+    return (not dirty(cwd) and git(cwd, "fetch", "origin", "main", check=False).returncode == 0
+            and git(cwd, "merge-base", "--is-ancestor", "HEAD", "origin/main", check=False).returncode == 0)
+
+def inactive(cwd: str,branch: str,settled: bool) -> tuple[dict|None,str]:
     prs = [p for p in js("gh", "pr", "list", "--state", "all", "--head", branch, "--limit", "20",
                          "--json", "number,state,headRefOid,isCrossRepository", cwd=cwd) if not p["isCrossRepository"]]
     if any(p["state"] == "OPEN" for p in prs):
         return None, "PR open"
-    m = re.fullmatch(r"agent/issue-(\d+)(?:-r\d+)?", branch)
+    m = re.fullmatch(r"agent/issue-(\d+)(?:-r?\d+)?", branch)
     closed = [p for p in prs if p["state"] == "CLOSED"]
     if not closed and not (m and json.loads(run("gh", "issue", "view", m[1], "--json", "state", cwd=cwd).stdout)["state"] == "CLOSED"):
+        if settled and in_main(cwd):
+            return {"headRefName": ""}, "work already in main"
         return None, "still active (no merged or closed PR, issue open)"
-    if git(cwd, "status", "--porcelain").stdout.strip():
+    if dirty(cwd):
         return None, "unfinished: has uncommitted changes"
     for ref in [p["headRefOid"] for p in closed] + ["origin/main"]:
         if git(cwd, "merge-base", "--is-ancestor", "HEAD", ref, check=False).returncode == 0:
@@ -44,6 +53,9 @@ def examine(w: dict,agents: list[dict],merged: dict[str,list[dict]]) -> tuple[di
     if any(a.get("workspaceId") == w["workspaceId"] and str(a.get("status")).lower() not in ("idle", "error", "closed")
            for a in agents):
         return None, "agent still running"
+    mine = [a for a in agents if a.get("workspaceId") == w["workspaceId"]]
+    settled = not any(str(a.get("status")).lower() != "closed" for a in mine) and (
+        any(str(a.get("status")).lower() == "closed" for a in mine) or time.time() - os.stat(cwd).st_mtime > 3600)
     branch = git(cwd, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     if branch in ("main", "master", "HEAD"):
         return None, "on %s" % branch
@@ -52,8 +64,8 @@ def examine(w: dict,agents: list[dict],merged: dict[str,list[dict]]) -> tuple[di
                          "--json", "number,headRefName,headRefOid,isCrossRepository", cwd=cwd)
     prs = [p for p in merged[cwd] if not p["isCrossRepository"]]
     if not prs:
-        return inactive(cwd, branch)
-    if git(cwd, "status", "--porcelain").stdout.strip():
+        return inactive(cwd, branch, settled)
+    if dirty(cwd):
         return None, "merged, but has uncommitted changes"
     head = git(cwd, "rev-parse", "HEAD").stdout.strip()
     for p in prs:

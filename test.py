@@ -7,6 +7,7 @@ import itertools
 import json
 import os
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -1010,6 +1011,139 @@ elif args[:2] != ["script","stop"]:
             finally:
                 proxy.terminate()
                 proxy.wait(timeout=5)
+
+    def reap(
+        self,
+        branch: str = "agent/issue-4",
+        *,
+        prs: tuple[str, ...] = (),
+        issue: str = "OPEN",
+        agents: tuple[str, ...] = (),
+        age: int = 7200,
+        local: bool = False,
+        untracked: tuple[str, ...] = (),
+    ) -> tuple[str, list[list[str]], list[list[str]]]:
+        origin = self.directory / "origin.git"
+        seed = self.directory / "seed"
+        workspace = self.home / ".paseo/worktrees/abc/ws"
+        for stale in (origin, seed, workspace.parent, self.home / "calls"):
+            if stale.is_dir():
+                shutil.rmtree(stale)
+            elif stale.exists():
+                stale.unlink()
+        self.git(self.directory, "init", "-q", "--bare", "-b", "main", str(origin))
+        seed.mkdir()
+        self.git(seed, "init", "-q", "-b", "main")
+        self.git(seed, "commit", "-q", "--allow-empty", "-m", "base")
+        self.git(seed, "push", "-q", str(origin), "main")
+        workspace.parent.mkdir(parents=True)
+        self.git(self.directory, "clone", "-q", str(origin), str(workspace))
+        self.git(workspace, "switch", "-q", "-c", branch)
+        if "merged" in prs or local:
+            self.git(workspace, "commit", "-q", "--allow-empty", "-m", "work")
+        if "merged" in prs:
+            self.git(workspace, "push", "-q", "origin", "HEAD:main")
+        for name in untracked:
+            target = workspace / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("x")
+        os.utime(workspace, (time.time() - age,) * 2)
+        head = self.git(workspace, "rev-parse", "HEAD").strip()
+        self.config.parent.mkdir(exist_ok=True)
+        self.config.write_text(json.dumps({"state_dir": str(self.directory / "state")}))
+        self.env["PATH"] = str(self.home / "bin") + os.pathsep + self.env["PATH"]
+        self.env["REAP_PRS"] = json.dumps(
+            [
+                {
+                    "number": 9,
+                    "state": state.upper(),
+                    "headRefName": branch,
+                    "headRefOid": head,
+                    "isCrossRepository": False,
+                }
+                for state in prs
+            ]
+        )
+        self.env["REAP_ISSUE"] = issue
+        self.env["REAP_AGENTS"] = json.dumps(
+            [{"workspaceId": "ws1", "status": status} for status in agents]
+        )
+        self.env["REAP_WORKSPACE"] = str(workspace)
+        tool = self.write(
+            "bin/gh",
+            """#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+with (Path.home() / "calls").open("a") as stream:
+    print(json.dumps([Path(sys.argv[0]).name, *args]), file=stream)
+if Path(sys.argv[0]).name == "gh":
+    if args[:2] == ["pr", "list"]:
+        wanted = args[args.index("--state") + 1]
+        print(json.dumps([p for p in json.loads(os.environ["REAP_PRS"]) if wanted == "all" or p["state"].lower() == wanted]))
+    elif args[:2] == ["issue", "view"]:
+        print(json.dumps({"state": os.environ["REAP_ISSUE"]}))
+    else:
+        sys.exit(2)
+elif args[:2] == ["workspace", "ls"]:
+    print(json.dumps([{"isolation": "worktree", "cwd": os.environ["REAP_WORKSPACE"], "workspaceId": "ws1", "project": "web"}]))
+elif args[0] == "ls":
+    print(os.environ["REAP_AGENTS"])
+elif args[:2] != ["script", "stop"] and args[:2] != ["workspace", "archive"]:
+    sys.exit(2)
+""",
+        )
+        tool.chmod(0o755)
+        if not (tool.parent / "paseo").exists():
+            (tool.parent / "paseo").symlink_to(tool)
+        output = self.yuta("reap")
+        calls = [
+            json.loads(line)
+            for line in (self.home / "calls").read_text().splitlines()
+        ]
+        archived = [call for call in calls if call[:3] == ["paseo", "workspace", "archive"]]
+        issues = [call for call in calls if call[:3] == ["gh", "issue", "view"]]
+        return output, archived, issues
+
+    def test_reap_ignores_only_feedback_page(self) -> None:
+        output, archived, _ = self.reap(
+            prs=("merged",), untracked=(".feedback/page.html",)
+        )
+        self.assertEqual(len(archived), 1)
+        self.assertIn("PR #9 merged", output)
+        output, archived, _ = self.reap(
+            prs=("merged",), untracked=(".feedback/page.html", "notes.txt")
+        )
+        self.assertEqual(archived, [])
+
+    def test_reap_archives_work_already_in_main(self) -> None:
+        output, archived, _ = self.reap()
+        self.assertEqual(len(archived), 1)
+        self.assertIn("work already in main", output)
+
+    def test_reap_keeps_open_pr(self) -> None:
+        _, archived, _ = self.reap(prs=("open",))
+        self.assertEqual(archived, [])
+
+    def test_reap_keeps_unpushed_commits(self) -> None:
+        _, archived, _ = self.reap(local=True)
+        self.assertEqual(archived, [])
+        output, archived, _ = self.reap(local=True, issue="CLOSED")
+        self.assertEqual(archived, [])
+        self.assertIn("exist only here", output)
+
+    def test_reap_keeps_unsettled_workspaces(self) -> None:
+        _, archived, _ = self.reap(age=60)
+        self.assertEqual(archived, [])
+        _, archived, _ = self.reap(agents=("idle",))
+        self.assertEqual(archived, [])
+        _, archived, _ = self.reap(age=60, agents=("closed",))
+        self.assertEqual(len(archived), 1)
+
+    def test_reap_reads_legacy_issue_branch(self) -> None:
+        _, archived, issues = self.reap("agent/issue-801-1", issue="CLOSED")
+        self.assertEqual(len(archived), 1)
+        self.assertEqual(issues[0][3], "801")
 
 
 if __name__ == "__main__":
