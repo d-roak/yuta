@@ -4,7 +4,7 @@
 - Strict types everywhere. No `any`, no `unwrap()` in production paths, no untyped Python signatures.
 - Prefer named exports, functional components, `const`, early returns.
 - Prettier: tabs, no semicolons, print width 120. ESLint flat config. No Biome.
-- Icons: `@phosphor-icons/react` only.
+- Use the project’s existing icon library when it fits.
 - No hardcoded colours. Design tokens or tenant config.
 
 ## Comments and documentation

@@ -55,11 +55,15 @@ Install the tools required for your work and run `yuta doctor` to check which co
 
 Install uv for the pinned Ruff and mypy checks in `.agents/gate`. JavaScript and TypeScript analysis needs Node and either a local TypeScript package or a `tsc` executable from the TypeScript package on PATH. The CI job uses TypeScript 5.9.3. Run `yuta gate --worktree` before committing.
 
+## Create requested GitHub issues
+
+For an explicit interactive request, use the user’s signed-in GitHub CLI account. Check the login with `gh api user --jq .login` and confirm the target with `gh repo view OWNER/REPO --json nameWithOwner,hasIssuesEnabled`. Use `gh issue create --repo OWNER/REPO --title "…" --body-file PATH` or the GitHub API through `gh` for linked sub-issues. Verify each returned URL. If a request times out, check for an existing issue before retrying. Keep automation on its configured identity.
+
 ## Publish agent work
 
 Use `yuta commit -m "<subject>"` for staged changes. Git records `Yuta <yuta@droak.sh>` as both author and committer. The command leaves personal Git settings alone. Run `yuta gate`, then `yuta push` and `yuta pr --title "<subject>" --body "<evidence>"` when authorized. Fetch `origin/main` before starting. Yuta checks each new commit against that base.
 
-Publishing requires the droak-yuta GitHub App installed on the target repository. The configured `github_app.config_dir` defaults to `~/.config/yuta-github-app`. It needs `app.json` with `{"id":6084119}` and the matching `private-key.pem`. Keep both outside repositories. Pushes use HTTPS even for SSH origins. GitHub controls account attribution and metadata for server-created squash commits.
+Pushes and pull requests require the droak-yuta GitHub App on the target repository. The configured `github_app.config_dir` defaults to `~/.config/yuta-github-app`. It needs `app.json` with `{"id":6084119}` and the matching `private-key.pem`. Keep both outside repositories. Pushes use HTTPS even for SSH origins. GitHub controls account attribution and metadata for server-created squash commits.
 
 ## Configure automatic review
 

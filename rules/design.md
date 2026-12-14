@@ -57,7 +57,7 @@ Declare before coding: `variance` (how far from the default), `motion`, `density
 - `writing.md` applies. Zero em dashes in UI copy. Middle dot at most once per line.
 - Real images, real product screenshots, real logos. A fake screenshot built from divs is the loudest tell there is.
 - Quotes: three lines max, name and role, typographic quote marks.
-- Icons: Phosphor, one family, one stroke width. Never hand-drawn SVG icons.
+- Keep icon style and stroke width consistent.
 
 ## Honesty about systems
 If a real design system fits (shadcn, Radix, Material, the client's own), use the official package. Do not present a trend as a system. There is no official liquid-glass.css.

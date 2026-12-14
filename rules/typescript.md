@@ -24,7 +24,6 @@
 - Functional components, hooks, named exports.
 - Server state via TanStack Query. Local state via `useState`; reach for a store only when three or more unrelated components share it.
 - Tailwind with tokens from `tailwind.config`. shadcn/ui components copied in, not wrapped.
-- `@phosphor-icons/react`. No other icon library.
 - Accessibility basics are not optional: labels, focus order, keyboard paths, contrast.
 
 ## Backend

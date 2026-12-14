@@ -29,7 +29,7 @@ For an automatic PR, the assigned independent approver must record a GitHub appr
 ## Pass 2: rules
 - `rules/common/style.md` negative-space list: guards, allowlists, exhaustive switch, no silent fallback.
 - Language rules: no `any`, no `unwrap()`, no bare `except`, no `require` strings in Solidity.
-- Toolchain: pnpm, Vitest, Prettier, Phosphor. Nothing else snuck in.
+- Toolchain: pnpm, Vitest, Prettier. Nothing else snuck in.
 - Prose in UI copy and docs passes the banned-words list.
 - Nothing committed that should not be: `.env`, credentials, generated files.
 
