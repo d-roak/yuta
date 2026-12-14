@@ -66,14 +66,201 @@ def own_agent_branches_only(args: list[str], cwd: Path) -> bool:
     return True
 
 
-ATTRIBUTION = re.compile(r"(?i)co-authored-by|assisted-by|generated with|noreply@anthropic\.com|--author[= ]\S*(claude|anthropic)")
+ATTRIBUTION = re.compile(
+    r"^\s*(co-authored-by|assisted-by):.*(claude|anthropic)"
+    r"|noreply@anthropic\.com"
+    r"|generated with .*claude",
+    re.IGNORECASE | re.MULTILINE,
+)
+IDENTITY = re.compile(r"claude|anthropic", re.IGNORECASE)
+ENV_IDENTITY = re.compile(
+    r"GIT_(AUTHOR|COMMITTER)_(NAME|EMAIL)=\S*(claude|anthropic)", re.IGNORECASE
+)
+HEREDOC = re.compile(
+    r"<<-?[ \t]*(['\"]?)(\w+)\1[^\n]*\n.*?^[ \t]*\2[ \t]*$",
+    re.DOTALL | re.MULTILINE,
+)
+GIT_COMMIT = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b")
+FILE_OPTION = re.compile(r"-[aveisqnp]*F(.*)")
+GLOBAL_WITH_VALUE = {
+    "-c",
+    "-C",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--super-prefix",
+    "--config-env",
+    "--exec-path",
+}
+OWNER_ONLY = (
+    "Commits are authored by the owner or the droak-yuta app. "
+    "No Claude or Anthropic author, co-author or trailer."
+)
 
 
-def git_denial(words: list[str], cwd: Path) -> str | None:
-    action = words[1]
-    args = words[2:]
+def split_commands(command: str) -> list[str]:
+    parts: list[str] = []
+    current: list[str] = []
+    quote = ""
+    index = 0
+    while index < len(command):
+        char = command[index]
+        if quote:
+            current.append(char)
+            if char == "\\" and quote == '"' and index + 1 < len(command):
+                index += 1
+                current.append(command[index])
+            elif char == quote:
+                quote = ""
+        elif char == "\\" and index + 1 < len(command):
+            current.append(char)
+            index += 1
+            current.append(command[index])
+        elif char in "'\"":
+            quote = char
+            current.append(char)
+        elif char in ";\n|&":
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+        index += 1
+    parts.append("".join(current))
+    return parts
+
+
+def parse_git(
+    words: list[str],
+) -> tuple[list[tuple[str, str]], list[str], str, list[str]]:
+    settings: list[tuple[str, str]] = []
+    directories: list[str] = []
+    index = 1
+    while index < len(words) and words[index].startswith("-"):
+        option = words[index]
+        name, equals, value = option.partition("=")
+        if name in GLOBAL_WITH_VALUE and not equals and index + 1 < len(words):
+            index += 1
+            value = words[index]
+        if name == "-c":
+            key, _, setting = value.partition("=")
+            settings.append((key, setting))
+        elif name == "-C":
+            directories.append(value)
+        index += 1
+    action = words[index] if index < len(words) else ""
+    return settings, directories, action, words[index + 1 :]
+
+
+def resolve_alias(action: str, args: list[str], cwd: Path) -> tuple[str, list[str]]:
+    for _ in range(3):
+        if action in ("commit", "push") or not re.fullmatch(r"[A-Za-z0-9_-]+", action):
+            break
+        found = subprocess.run(
+            ["git", "config", "--get", f"alias.{action}"],
+            check=False,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+        )
+        value = found.stdout.strip()
+        if found.returncode or not value:
+            break
+        if value.startswith("!"):
+            if re.search(r"\bcommit\b", value):
+                try:
+                    tokens = shlex.split(value[1:])
+                    tokens = tokens[tokens.index("commit") + 1 :]
+                except ValueError:
+                    tokens = [value]
+                return "commit", [*tokens, *args]
+            break
+        try:
+            expanded = shlex.split(value)
+        except ValueError:
+            break
+        if not expanded:
+            break
+        action, args = expanded[0], [*expanded[1:], *args]
+    return action, args
+
+
+def config_denial(key: str, value: str) -> str | None:
+    key = key.lower()
+    if key in ("user.name", "user.email") and IDENTITY.search(value):
+        return OWNER_ONLY
+    if (
+        key.startswith("alias.")
+        and re.search(r"\bcommit\b", value)
+        and (IDENTITY.search(value) or ATTRIBUTION.search(value))
+    ):
+        return OWNER_ONLY
+    return None
+
+
+def message_files(args: list[str]) -> list[str]:
+    files: list[str] = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        match = FILE_OPTION.fullmatch(arg) if not arg.startswith("--") else None
+        if arg == "--file" or (match and not match.group(1)):
+            if index + 1 < len(args):
+                files.append(args[index + 1])
+                index += 1
+        elif arg.startswith("--file="):
+            files.append(arg[7:])
+        elif match:
+            files.append(match.group(1))
+        index += 1
+    return files
+
+
+def commit_denial(args: list[str], raw: str, cwd: Path) -> str | None:
+    if ATTRIBUTION.search(raw) or ENV_IDENTITY.search(raw):
+        return OWNER_ONLY
+    for index, arg in enumerate(args):
+        value = None
+        if arg.startswith("--author="):
+            value = arg[9:]
+        elif arg == "--author" and index + 1 < len(args):
+            value = args[index + 1]
+        if value is not None and IDENTITY.search(value):
+            return OWNER_ONLY
+        for text in (arg, arg.partition("=")[2], arg[2:]):
+            if ATTRIBUTION.search(text):
+                return OWNER_ONLY
+    for name in message_files(args):
+        if name == "-":
+            if "<<" not in raw:
+                return "git commit -F - reads a message that cannot be checked. Use -m or a heredoc."
+            continue
+        try:
+            text = (cwd / Path(name).expanduser()).read_text(
+                encoding="utf-8", errors="replace"
+            )
+        except OSError:
+            return f"Cannot read the commit message file {name} to check it."
+        if ATTRIBUTION.search(text):
+            return OWNER_ONLY
+    return None
+
+
+def git_denial(words: list[str], cwd: Path, raw: str = "") -> str | None:
+    settings, directories, action, args = parse_git(words)
+    for directory in directories:
+        cwd = cwd / Path(directory).expanduser()
+    for key, value in settings:
+        if reason := config_denial(key, value):
+            return reason
+    action, args = resolve_alias(action, args, cwd)
     if action in ("commit", "push") and "--no-verify" in args:
         return "--no-verify skips the gate. Fix what the hook complains about."
+    if action == "config":
+        positional = [arg for arg in args if not arg.startswith("-")]
+        if len(positional) > 1 and (
+            reason := config_denial(positional[0], " ".join(positional[1:]))
+        ):
+            return reason
     if action == "push":
         if any(
             force(arg) or arg.startswith("--force-with-lease") for arg in args
@@ -85,17 +272,16 @@ def git_denial(words: list[str], cwd: Path) -> str | None:
                 result = yuta(*command, cwd=cwd)
                 if result.returncode:
                     return result.stderr.strip() or f"yuta {check} failed."
-    if action == "commit" and ATTRIBUTION.search(" ".join(args)):
-        return "Commits are authored by the owner or the droak-yuta app. No Claude or Anthropic author, co-author or trailer."
+    if action == "commit" and (reason := commit_denial(args, raw, cwd)):
+        return reason
     if action == "commit" and not set(args).intersection(("--amend", "-n")):
         result = yuta("hygiene", "--staged", cwd=cwd)
         if result.returncode:
             return result.stderr.strip() or "yuta hygiene failed."
-    if words[:3] in (
-        ["git", "reset", "--hard"],
-        ["git", "checkout", "--"],
-        ["git", "restore", "."],
-    ) or (
+    if [action, *args[:1]] in (
+        ["reset", "--hard"],
+        ["checkout", "--"],
+    ) or (action, args[:1]) == ("restore", ["."]) or (
         action == "clean"
         and any("f" in arg.lstrip("-") for arg in args if arg.startswith("-"))
     ):
@@ -122,17 +308,23 @@ def unsafe_removal(args: list[str]) -> bool:
 
 def bash_denial(command: str, cwd: Path) -> str | None:
     initial = cwd
-    for part in re.split(r"(?:&&|\|\||;|\n)", command):
+    for part in split_commands(HEREDOC.sub("", command)):
         try:
             words = shlex.split(part)
         except ValueError:
+            if GIT_COMMIT.search(part):
+                return "Cannot parse this git commit command. Simplify the quoting."
             continue
+        while words and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0]):
+            words = words[1:]
+        if words[:1] == ["env"]:
+            words = [word for word in words[1:] if "=" not in word or word[0] == "-"]
         if not words:
             continue
         if words[0] == "cd" and len(words) > 1:
             cwd = cwd / Path(words[1]).expanduser()
         elif words[0] == "git" and len(words) > 1:
-            reason = git_denial(words, cwd)
+            reason = git_denial(words, cwd, command)
             if reason:
                 return reason
         elif words[0] == "rm" and unsafe_removal(words[1:]):

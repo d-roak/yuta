@@ -298,7 +298,28 @@ class YutaTests(unittest.TestCase):
             "git push --force-with-lease",
             'git commit -m "fix: x" --no-verify',
             'git commit -m "fix: x" -m "Assisted-by: Claude <noreply@anthropic.com>"',
+            'git commit -m "fix: x" -m "Assisted-by: Claude"',
             'git commit -m "fix: x" --author "Yuta <noreply@anthropic.com>"',
+            "git commit -m x --author=Claude",
+            'git commit -m "fix: x\n\nCo-authored-by: Claude <noreply@anthropic.com>"',
+            'git commit --amend -m "x\n\nCo-authored-by: Claude <c@example.org>"',
+            "git commit -m \"$(cat <<'EOF'\nfix: x\n\nCo-authored-by: Claude <c@example.org>\nEOF\n)\"",
+            "git commit -F - <<EOF\nfix: x\n\nCo-authored-by: Claude <c@example.org>\nEOF",
+            "git commit -F -",
+            "git commit -F missing-message.txt",
+            'git commit -m "x\n\nGenerated with Claude Code"',
+            'git commit -m "unbalanced',
+            'git -c user.email=noreply@anthropic.com commit -m x',
+            "git -c user.name=Claude commit -m x",
+            "git -C . commit -m x --no-verify",
+            "git --no-pager commit -m x --no-verify",
+            "git --no-pager commit -m x --author Claude",
+            "GIT_AUTHOR_NAME=Claude git commit -m x",
+            "GIT_COMMITTER_EMAIL=bot@anthropic.com git commit -m x",
+            "env GIT_AUTHOR_NAME='Claude Code' git commit -m x",
+            "git config alias.ci 'commit --author=Claude'",
+            "git -c alias.ci='commit --author=Claude' ci",
+            "git config user.name Claude",
             "git reset --hard HEAD~1",
             "rm -rf ~",
             "rm -fr /",
@@ -311,6 +332,48 @@ class YutaTests(unittest.TestCase):
         (self.directory / "pnpm-lock.yaml").touch()
         self.hook("guard-bash", 2, command="npm install", workdir=str(self.directory))
         self.hook("guard-bash", 0, command="pnpm install", cwd=self.directory)
+
+    def test_commit_attribution_guard(self) -> None:
+        repo = self.repo()
+        self.git(repo, "config", "alias.ci", "commit -v")
+        self.git(repo, "config", "alias.cl", "commit --author=Claude")
+        self.git(repo, "config", "alias.sh", "!git commit -m x --author=Claude")
+        message = repo / "message.txt"
+        message.write_text("fix: x\n\nCo-authored-by: Claude <c@example.org>\n")
+        for command in (
+            "git ci -m x --author=Claude",
+            "git cl -m x",
+            "git sh",
+            "git -C . ci -m 'x' -m 'Assisted-by: Claude'",
+            "git commit -F message.txt",
+            "git commit --file=message.txt",
+            "git commit -aF message.txt",
+            "git -C . commit -F message.txt",
+        ):
+            with self.subTest(command=command):
+                self.hook("guard-bash", 2, command=command, cwd=repo)
+        clean = repo / "clean.txt"
+        clean.write_text("fix: x\n\nCo-authored-by: Dana <dana@example.org>\n")
+        for command in (
+            'git commit -m "Co-authored-by: Dana <dana@example.org>"',
+            'git commit -m "docs: assisted-by policy"',
+            'git commit -m "docs: explain generated with banner"',
+            'git commit -m "feat: parse --author claude flag"',
+            'git commit -m "fix: x\n\nCo-authored-by: Dana <dana@example.org>"',
+            "git commit -m \"$(cat <<'EOF'\nfix: x\n\nCo-authored-by: Dana <dana@example.org>\nEOF\n)\"",
+            "git commit -F - <<EOF\nfix: x\nEOF",
+            "git commit -F clean.txt",
+            "git commit --author='Dana <dana@example.org>' -m x",
+            "git -c user.name=Dana commit -m x",
+            "git -C . commit -m x",
+            "git --no-pager commit -m x",
+            "GIT_AUTHOR_NAME=Dana git commit -m x",
+            "git ci -m x",
+            "git config alias.ci 'commit -v'",
+            "git status",
+        ):
+            with self.subTest(command=command):
+                self.hook("guard-bash", 0, command=command, cwd=repo)
 
     def test_edit_guard(self) -> None:
         self.hook("guard-edit", 2, file_path="/x/app/.env")
