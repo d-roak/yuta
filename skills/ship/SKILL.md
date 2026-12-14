@@ -12,15 +12,15 @@ Check authority under `rules/common/git.md`. Interactive requests and configured
 - If on `main`, create a feature branch first unless the user explicitly requested a direct commit to `main`.
 - `git status` and `git diff` first. Stage only what the task changed.
 - Conventional Commits, one-line subject: `type(scope): description`. No body. No attribution trailers.
-- One logical change per commit.
+- Use `yuta commit -m "<subject>"` for one logical change. The command sets the author and committer for this commit only.
 
 ## push
 
 - Push to the current feature branch. If on `main`, create a branch first (`type/short-name`) unless the user explicitly requested a direct push to `main`.
-- Never force-push a shared branch.
+- Run `yuta gate`, then `yuta push`. A detached revision uses `yuta push --branch <assigned-agent-branch>`. Stop if App authentication fails. Never force push.
 
 ## pr
-- `gh pr create` against `main`. Title is the commit subject. Body: what changed, why, how it was verified (paste the gate tail), what is out of scope.
+- `yuta pr --title "<subject>" --body "<evidence>"` opens a draft against `main` as the Yuta App. Use `--ready` only for an authorized non-draft PR. Title is the commit subject. Body: what changed, why, how it was verified (paste the gate tail), what is out of scope.
 - No attribution lines. No "Generated with".
 - The local gate (`yuta gate`) passes before pushing and before asking for review. Do not wait for CI: report the PR and move on; a red run is new work.
 

@@ -33,7 +33,7 @@
 		"auto_approve_repos": []
 	},
 	"merge": {
-		"authors": ["your-github-login"],
+		"authors": ["droak-yuta[bot]"],
 		"policies": {
 			"your-org/your-repo": { "checks": ["verify"], "reviewers": ["independent-reviewer"] }
 		}

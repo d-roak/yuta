@@ -12,6 +12,7 @@ from typing import TypedDict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
+from identity import BOT, allowed_author, app_env, login, valid_commits
 from policy import Decision, Snapshot, approved, ci_state, decide, policy_for
 
 parser = argparse.ArgumentParser(prog="yuta merge")
@@ -45,6 +46,7 @@ class PullRequest(TypedDict):
     reviewDecision: str | None
     state: str
     baseRefName: str
+    headRefName: str
     headRefOid: str
     isDraft: bool
     isCrossRepository: bool
@@ -56,35 +58,10 @@ class PullRequest(TypedDict):
     url: str
 
 
-def app_env() -> dict[str, str]:
-    env = dict(os.environ)
-    if not os.path.isfile(
-        os.path.join(L.expand(L.CFG["github_app"]["config_dir"]), "app.json")
-    ):
-        return env
-    owner = subprocess.run(
-        ["gh", "repo", "view", repo, "--json", "owner", "-q", ".owner.login"],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    if owner.returncode or not owner.stdout.strip():
-        sys.exit("NOT MERGED: cannot resolve repository owner")
-    token = subprocess.run(
-        L.yuta("github-token", owner.stdout.strip()),
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    if token.returncode or not token.stdout.strip():
-        sys.exit("NOT MERGED: configured GitHub App unavailable")
-    env["GH_TOKEN"] = token.stdout.strip()
-    return env
-
-
-ENV = app_env()
+try:
+    ENV = app_env(repo)
+except (ValueError, subprocess.SubprocessError) as error:
+    sys.exit(f"NOT MERGED: {error}")
 
 
 def gh(*a: str) -> subprocess.CompletedProcess[str]:
@@ -122,14 +99,13 @@ def view() -> PullRequest:
             "-R",
             repo,
             "--json",
-            "state,isDraft,reviewDecision,baseRefName,headRefOid,statusCheckRollup,url,mergeable,mergeStateStatus,isCrossRepository,author,labels",
+            "state,isDraft,reviewDecision,baseRefName,headRefName,headRefOid,statusCheckRollup,url,mergeable,mergeStateStatus,isCrossRepository,author,labels",
         ).stdout
     )
     if d["state"] != "OPEN":
         sys.exit("NOT MERGED: PR is {}".format(d["state"]))
-    if (
-        d["isCrossRepository"]
-        or (d.get("author") or {}).get("login") not in L.CFG["merge"]["authors"]
+    if d["isCrossRepository"] or not allowed_author(
+        (d.get("author") or {}).get("login", ""), d["headRefName"].startswith("agent/")
     ):
         sys.exit(
             "NOT MERGED: PR comes from a fork or an unapproved author ({})".format(
@@ -198,8 +174,27 @@ if policy and current and not held and ci != "failing":
         ).stdout
     )
     review_ok = review_ok and approved(
-        pages, policy, (d["author"] or {})["login"], head
+        pages, policy, login((d["author"] or {})["login"]), head
     )
+if (
+    current
+    and review_ok
+    and not held
+    and ci != "failing"
+    and login((d["author"] or {})["login"]) == BOT
+):
+    commits = json.loads(
+        gh(
+            "api",
+            f"repos/{repo}/pulls/{pr}/commits?per_page=100",
+            "--paginate",
+            "--slurp",
+        ).stdout
+    )
+    if not valid_commits(commits, head):
+        sys.exit(
+            "NOT MERGED: every agent commit must use Yuta identity and a single conventional subject"
+        )
 snapshot = Snapshot(
     current=current,
     held=held,
@@ -227,6 +222,8 @@ if decision == Decision.READY:
     gh("pr", "ready", pr, "-R", repo)
     queue(d)
 if decision == Decision.UPDATE:
+    if login((d["author"] or {})["login"]) == BOT:
+        sys.exit("NOT MERGED: update the agent branch as Yuta and review the new head.")
     gh("pr", "update-branch", pr, "-R", repo)
     sys.exit("NOT MERGED: branch updated against main. Review the new head.")
 if decision == Decision.WAIT:

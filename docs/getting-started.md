@@ -55,9 +55,15 @@ Install the tools required for your work and run `yuta doctor` to check which co
 
 Install uv for the pinned Ruff and mypy checks in `.agents/gate`. JavaScript and TypeScript analysis needs Node and either a local TypeScript package or a `tsc` executable from the TypeScript package on PATH. The CI job uses TypeScript 5.9.3. Run `yuta gate --worktree` before committing.
 
+## Publish agent work
+
+Use `yuta commit -m "<subject>"` for staged changes. Git records `Yuta <yuta@droak.sh>` as both author and committer. The command leaves personal Git settings alone. Run `yuta gate`, then `yuta push` and `yuta pr --title "<subject>" --body "<evidence>"` when authorized. Fetch `origin/main` before starting. Yuta checks each new commit against that base.
+
+Publishing requires the droak-yuta GitHub App installed on the target repository. The configured `github_app.config_dir` defaults to `~/.config/yuta-github-app`. It needs `app.json` with `{"id":6084119}` and the matching `private-key.pem`. Keep both outside repositories. Pushes use HTTPS even for SSH origins. GitHub controls account attribution and metadata for server-created squash commits.
+
 ## Configure automatic review
 
-For each repository in `issues.auto_approve_repos`, set `merge.policies[owner/repo]` in your local config. See `config/yuta.example.json`. List exact GitHub check names in `checks` and independent GitHub logins in `reviewers`. Include the repository in `approver.repos` and configure its trigger for unattended scans. Run `yuta doctor` and `yuta scan --dry-run` before enabling the schedule.
+For each repository in `issues.auto_approve_repos`, set `merge.policies[owner/repo]` in your local config. See `config/yuta.example.json`. Include `droak-yuta[bot]` in `merge.authors`. List exact GitHub check names in `checks` and independent GitHub logins in `reviewers`. Include the repository in `approver.repos` and configure its trigger for unattended scans. Run `yuta doctor` and `yuta scan --dry-run` before enabling the schedule.
 
 Give the reviewer a GitHub identity separate from the PR author. Keep reviewer credentials out of worker sessions. Require the same checks and fresh approvals in GitHub branch protection to cover other merge paths and changes between the final read and merge. Yuta checks names locally. Configure trusted check sources on GitHub.
 

@@ -334,6 +334,106 @@ class YutaTests(unittest.TestCase):
         )
         self.yuta("hook", "guard-bash", data="{", status=2)
 
+    def test_agent_identity(self) -> None:
+        repo = self.repo()
+        self.git(repo, "commit", "--allow-empty", "-qm", "base")
+        self.git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git(repo, "remote", "add", "origin", "git@github.com:app/web.git")
+        (repo / "file").write_text("change")
+        self.git(repo, "add", "file")
+        for command in (
+            "git commit -m 'fix: x'",
+            "git -C . commit --amend",
+            "echo example | git commit -F -",
+            'git commit -m "fix: x; y"',
+            "git status\ngit push origin main",
+            "env GIT_AUTHOR_NAME=me git commit -m x",
+            "gh pr create --draft",
+        ):
+            self.hook("guard-bash", 2, cwd=repo, command=command)
+        self.yuta(
+            "commit", "-m", "fix: x\n\nCo-authored-by: Someone", cwd=repo, status=1
+        )
+        self.env.update(
+            GIT_AUTHOR_NAME="personal", GIT_COMMITTER_EMAIL="personal@example.org"
+        )
+        self.yuta("commit", "-m", "fix: x", cwd=repo)
+        self.assertEqual(
+            self.git(repo, "log", "-1", "--format=%an <%ae>|%cn <%ce>|%B").strip(),
+            "Yuta <yuta@droak.sh>|Yuta <yuta@droak.sh>|fix: x",
+        )
+        self.yuta("push", cwd=repo, status=1)
+        self.yuta("gate", cwd=repo)
+        self.env["GH_TOKEN"] = "personal"
+        self.yuta("push", cwd=repo, status=1)
+        self.yuta("pr", "--title", "fix: x", "--body", "checked", cwd=repo, status=1)
+
+    def test_app_publication(self) -> None:
+        self.automation()
+        repo = self.directory / "scratch"
+        self.git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git(repo, "remote", "add", "origin", "git@github.com:app/web.git")
+        (repo / "file").write_text("change")
+        self.git(repo, "add", "file")
+        self.yuta("commit", "-m", "fix: example", cwd=repo)
+        self.yuta("gate", cwd=repo)
+        self.env["GIT_EXECUTABLE"] = subprocess.check_output(
+            ["which", "git"], text=True
+        ).strip()
+        self.env["GH_TOKEN"] = "personal"
+        self.write(
+            "bin/git",
+            """#!/usr/bin/env python3
+import os,subprocess,sys
+args=sys.argv[1:]
+git=os.environ["GIT_EXECUTABLE"]
+if "push" not in args:
+    os.execv(git,[git,*args])
+assert args[-2]=="https://github.com/app/web.git"
+assert "GH_TOKEN" not in os.environ
+credential=subprocess.check_output([git,*args[:args.index("push")],"credential","fill"],text=True,input="url="+args[-2]+chr(10)+chr(10))
+assert "password=fixture" in credential
+print(args[-1])
+""",
+        ).chmod(0o755)
+        self.write(
+            "bin/gh",
+            """#!/usr/bin/env python3
+import os,sys
+assert os.environ["GH_TOKEN"]=="fixture"
+if sys.argv[1]=="api":
+    print(os.environ["REMOTE_HEAD"])
+    sys.exit(0)
+assert sys.argv[1:5]==["pr","create","--repo","app/web"]
+assert "--draft" in sys.argv
+print("created")
+""",
+        ).chmod(0o755)
+        self.assertIn(":refs/heads/feat/x", self.yuta("push", cwd=repo))
+        self.env["REMOTE_HEAD"] = "a" * 40
+        self.yuta(
+            "pr", "--title", "fix: example", "--body", "tested", cwd=repo, status=1
+        )
+        self.env["REMOTE_HEAD"] = self.git(repo, "rev-parse", "HEAD").strip()
+        self.assertIn(
+            "created",
+            self.yuta("pr", "--title", "fix: example", "--body", "tested", cwd=repo),
+        )
+        self.git(repo, "switch", "--detach")
+        self.yuta("push", "--branch", "main", cwd=repo, status=1)
+        self.assertIn(
+            ":refs/heads/agent/issue-4",
+            self.yuta("push", "--branch", "agent/issue-4", cwd=repo),
+        )
+        self.git(
+            repo, "config", "url.git@github.com:.pushInsteadOf", "https://github.com/"
+        )
+        self.yuta("push", "--branch", "agent/issue-4", cwd=repo, status=1)
+        self.git(repo, "config", "--unset", "url.git@github.com:.pushInsteadOf")
+        self.git(repo, "commit", "--allow-empty", "-qm", "fix: personal")
+        self.yuta("gate", cwd=repo)
+        self.yuta("push", "--branch", "agent/issue-4", cwd=repo, status=1)
+
     def test_gate_and_hygiene_enforcement(self) -> None:
         repo = self.repo()
         self.git(repo, "commit", "-q", "--allow-empty", "-m", "init")
@@ -342,15 +442,17 @@ class YutaTests(unittest.TestCase):
         source.write_text("// note\nconst a = 1\n")
         self.git(repo, "add", "a.ts")
         self.hook("guard-bash", 2, command="git commit -m x", cwd=repo)
+        self.yuta("hygiene", "--staged", cwd=repo, status=2)
         source.write_text("// eslint-disable-next-line no-console\nconst a = 1\n")
         self.git(repo, "add", "a.ts")
-        self.hook("guard-bash", 0, command="git commit -m x", cwd=repo)
+        self.hook("guard-bash", 2, command="git commit -m x", cwd=repo)
+        self.yuta("hygiene", "--staged", cwd=repo)
         self.git(repo, "commit", "-q", "-m", "ok")
         self.hook("guard-bash", 2, command="git push origin feat/x", cwd=repo)
         self.hook(
-            "guard-bash", 0, command="git push origin --delete feat/old", cwd=repo
+            "guard-bash", 2, command="git push origin --delete feat/old", cwd=repo
         )
-        self.hook("guard-bash", 0, command="git push --dry-run origin feat/x", cwd=repo)
+        self.hook("guard-bash", 2, command="git push --dry-run origin feat/x", cwd=repo)
         self.yuta("gate", cwd=repo)
         for args in (
             "origin feat/x",
@@ -360,13 +462,14 @@ class YutaTests(unittest.TestCase):
             "--force-with-lease origin HEAD:agent/issue-12-r3",
         ):
             with self.subTest(args=args):
-                self.hook("guard-bash", 0, command=f"git push {args}", cwd=repo)
+                self.hook("guard-bash", 2, command=f"git push {args}", cwd=repo)
         (repo / "docs").mkdir()
         (repo / "docs/guide.md").write_text("x\n")
         self.git(repo, "add", "docs")
         self.git(repo, "commit", "-q", "-m", "docs")
         self.yuta("gate", cwd=repo)
         self.hook("guard-bash", 2, command="git push origin feat/x", cwd=repo)
+        self.yuta("hygiene", cwd=repo, status=2)
 
     def test_verification_template(self) -> None:
         repo = self.repo()
@@ -661,6 +764,11 @@ class YutaTests(unittest.TestCase):
     def automation(self) -> Path:
         repo = self.repo()
         self.git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+        self.write(".config/yuta-github-app/app.json", '{"id":6084119}')
+        self.write(
+            ".cache/yuta-github-app/6084119-app.json",
+            json.dumps({"token": "fixture", "expires": time.time() + 900}),
+        )
         self.config.parent.mkdir()
         self.config.write_text(
             json.dumps(
@@ -674,7 +782,7 @@ class YutaTests(unittest.TestCase):
                     },
                     "approver": {"repos": ["app/web"]},
                     "merge": {
-                        "authors": ["worker"],
+                        "authors": ["droak-yuta[bot]"],
                         "policies": {
                             "app/web": {"checks": ["verify"], "reviewers": ["reviewer"]}
                         },
@@ -692,13 +800,17 @@ import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
 pr = dict(number=5, state="OPEN", headRefName="agent/issue-4", headRefOid=os.environ["HEAD_OID"],
-          baseRefName="main", author={"login":"worker"}, labels=[{"name":"hold"}] if os.environ.get("HELD") else [], isDraft=False,
+          baseRefName="main", author={"login":os.getenv("PR_AUTHOR","app/droak-yuta")}, labels=[{"name":"hold"}] if os.environ.get("HELD") else [], isDraft=False,
           mergeable="MERGEABLE", mergeStateStatus="CLEAN", isCrossRepository=False,
           url="example", reviewDecision="APPROVED", statusCheckRollup=[{"name":"verify","conclusion":os.environ["CI_STATE"]}])
 if "ROLLUP" in os.environ:
     pr["statusCheckRollup"] = json.loads(os.environ["ROLLUP"])
 
-if args[0] == "api" and "/reviews" in args[1]:
+if args[0] == "api" and "/commits" in args[1]:
+    actor = {"name":"Yuta","email":"yuta@droak.sh"}
+    entry = {"sha":pr["headRefOid"],"commit":{"author":actor,"committer":actor,"message":"fix: test"}}
+    print(json.dumps([[entry]] if not os.getenv("BAD_COMMIT") else [[{"commit":{}},entry]]))
+elif args[0] == "api" and "/reviews" in args[1]:
     reviews = [{"user":{"login":"reviewer"},"state":"APPROVED","commit_id":pr["headRefOid"]}]
     print(json.dumps([json.loads(os.environ.get("REVIEWS", json.dumps(reviews)))]))
 elif args[:2] == ["workspace", "ls"]:
@@ -845,7 +957,7 @@ elif args[:2] != ["script","stop"]:
     def test_review_authority(self) -> None:
         actions = self.automation()
         config = json.loads(self.config.read_text())
-        config["merge"]["policies"]["app/web"]["reviewers"].append("worker")
+        config["merge"]["policies"]["app/web"]["reviewers"].append("droak-yuta[bot]")
         self.config.write_text(json.dumps(config))
         head = self.env["HEAD_OID"]
         self.env["CI_STATE"] = "SUCCESS"
@@ -856,7 +968,7 @@ elif args[:2] != ["script","stop"]:
         }
         for reviews in [
             [],
-            [dict(approved, user={"login": "worker"})],
+            [dict(approved, user={"login": "droak-yuta[bot]"})],
             [dict(approved, user={"login": "other"})],
             [dict(approved, commit_id="b" * 40)],
             [approved, dict(approved, state="DISMISSED")],
@@ -865,6 +977,15 @@ elif args[:2] != ["script","stop"]:
             with self.subTest(reviews=reviews):
                 self.env["REVIEWS"] = json.dumps(reviews)
                 self.yuta("merge", "app/web", "5", "--reviewed", head, status=1)
+        self.assertFalse(actions.exists())
+
+    def test_agent_pr_identity(self) -> None:
+        actions = self.automation()
+        self.env.update(CI_STATE="SUCCESS", BAD_COMMIT="1")
+        self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"], status=1)
+        del self.env["BAD_COMMIT"]
+        self.env["PR_AUTHOR"] = "worker"
+        self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"], status=1)
         self.assertFalse(actions.exists())
 
     def test_revoked_review_drops_queue_entry(self) -> None:

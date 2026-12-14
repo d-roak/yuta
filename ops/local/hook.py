@@ -11,7 +11,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-AGENT_BRANCH = re.compile(r"agent/issue-[A-Za-z0-9._-]+")
 PACKAGE_COMMAND = re.compile(
     r"(^|[^a-z])(npm|yarn) +(i|install|add|remove|ci)([^a-z]|$)"
 )
@@ -36,56 +35,22 @@ def yuta(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str
     )
 
 
-def force(arg: str) -> bool:
-    return arg.startswith(("-f", "--force=")) or arg == "--force"
-
-
-def own_agent_branches_only(args: list[str], cwd: Path) -> bool:
-    if any(
-        force(arg)
-        or arg in ("--all", "--mirror", "--delete", "-d", "--tags", "--prune")
-        for arg in args
-    ):
-        return False
-    positional = [arg for arg in args if not arg.startswith("-")]
-    refspecs = positional[1:]
-    if not refspecs:
-        branch = subprocess.run(
-            ["git", "branch", "--show-current"],
-            check=False,
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-        )
-        return bool(AGENT_BRANCH.fullmatch(branch.stdout.strip()))
-    for spec in refspecs:
-        source, separator, destination = spec.lstrip("+").partition(":")
-        target = re.sub(r"^refs/heads/", "", destination or source)
-        if (separator and not source) or not AGENT_BRANCH.fullmatch(target):
-            return False
-    return True
-
-
-def git_denial(words: list[str], cwd: Path) -> str | None:
-    action = words[1]
-    args = words[2:]
-    if action in ("commit", "push") and "--no-verify" in args:
-        return "--no-verify skips the gate. Fix what the hook complains about."
-    if action == "push":
-        if any(
-            force(arg) or arg.startswith("--force-with-lease") for arg in args
-        ) and not own_agent_branches_only(args, cwd):
-            return "No force push. Use --force-with-lease only on your own agent/issue-* branch."
-        if not set(args).intersection(("--delete", "-d", "--dry-run", "-n", "--tags")):
-            for check in ("hygiene", "gate"):
-                command = [check, "--check"] if check == "gate" else [check]
-                result = yuta(*command, cwd=cwd)
-                if result.returncode:
-                    return result.stderr.strip() or f"yuta {check} failed."
-    if action == "commit" and not set(args).intersection(("--amend", "-n")):
-        result = yuta("hygiene", "--staged", cwd=cwd)
-        if result.returncode:
-            return result.stderr.strip() or "yuta hygiene failed."
+def git_denial(words: list[str]) -> str | None:
+    args = words[1:]
+    while args and args[0].startswith("-"):
+        option = args.pop(0)
+        if (
+            option
+            in ("-c", "-C", "--git-dir", "--work-tree", "--namespace", "--config-env")
+            and args
+        ):
+            args.pop(0)
+    if not args:
+        return None
+    action, *args = args
+    if action in ("commit", "push"):
+        return f"Use yuta {action} to preserve the Yuta App identity."
+    words = ["git", action, *args]
     if words[:3] in (
         ["git", "reset", "--hard"],
         ["git", "checkout", "--"],
@@ -116,23 +81,33 @@ def unsafe_removal(args: list[str]) -> bool:
 
 
 def bash_denial(command: str, cwd: Path) -> str | None:
-    initial = cwd
-    for part in re.split(r"(?:&&|\|\||;|\n)", command):
-        try:
-            words = shlex.split(part)
-        except ValueError:
-            continue
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|\n()")
+    lexer.whitespace = " \t\r"
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    parts: list[list[str]] = [[]]
+    for token in lexer:
+        if re.fullmatch(r"[;&|\n()]+", token):
+            parts.append([])
+        else:
+            parts[-1].append(token)
+    for words in parts:
+        while words and (
+            words[0] in ("env", "command") or re.fullmatch(r"[A-Za-z_]\w*=.*", words[0])
+        ):
+            words.pop(0)
         if not words:
             continue
-        if words[0] == "cd" and len(words) > 1:
-            cwd = cwd / Path(words[1]).expanduser()
-        elif words[0] == "git" and len(words) > 1:
-            reason = git_denial(words, cwd)
+        words[0] = Path(words[0]).name
+        if words[:3] == ["gh", "pr", "create"]:
+            return "Use yuta pr to open a PR as the Yuta App."
+        if words[0] == "git" and len(words) > 1:
+            reason = git_denial(words)
             if reason:
                 return reason
         elif words[0] == "rm" and unsafe_removal(words[1:]):
             return "rm recursively on root or home. Ask first."
-    if (initial / "pnpm-lock.yaml").is_file() and PACKAGE_COMMAND.search(command):
+    if (cwd / "pnpm-lock.yaml").is_file() and PACKAGE_COMMAND.search(command):
         return "This repo uses pnpm."
     return None
 

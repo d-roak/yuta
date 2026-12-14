@@ -4,12 +4,12 @@ import json, os, re, shutil, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
+from identity import allowed_author
 from policy import ci_state, policy_for
 
 STATE = L.state_path("approver-seen.json")
 CONF = L.CFG["approver"]
 REPOS = CONF["repos"]
-AUTHORS = set(L.CFG["merge"]["authors"])
 RECHECK = 6 * 3600
 
 def run(*cmd: str, timeout: int=90) -> subprocess.CompletedProcess[str]:
@@ -58,7 +58,7 @@ def scan() -> tuple[list[str],dict[str,dict]]:
             continue
         for d in prs:
             branch = d["headRefName"]
-            if d["baseRefName"] != "main" or d["isCrossRepository"] or (d.get("author") or {}).get("login") not in AUTHORS:
+            if d["baseRefName"] != "main" or d["isCrossRepository"] or not allowed_author((d.get("author") or {}).get("login",""), branch.startswith("agent/")):
                 continue
             if not eligible_branch(repo, branch) or d["number"] <= CONF["min_pr"].get(repo, 0):
                 continue

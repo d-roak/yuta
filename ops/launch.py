@@ -1,6 +1,7 @@
 import json, os, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
+from identity import IDENTITY
 
 HOME = os.path.expanduser("~")
 A = L.CFG["agents"]
@@ -21,7 +22,7 @@ for key, value in (("repo", repo), ("number", str(n)), ("branch", branch), ("hom
 p = subprocess.run([PASEO, "run", "--no-wait", "--json", "--title", "issues: %s #%d" % (repo.split("/")[1], n),
                     "--provider", A["provider"], "--thinking", A["thinking"], "--mode", A["mode"],
                     "--new-workspace", "worktree", "--cwd", L.checkout(repo), "--label", A["label"],
-                    *[x for k, v in A["env"].items() for x in ("--env", "%s=%s" % (k, L.expand(v)))], text],
+                    *[x for k, v in {**A["env"],**IDENTITY}.items() for x in ("--env", "%s=%s" % (k, L.expand(v)))], text],
                    capture_output=True, text=True, timeout=900, env=L.paseo_env())
 print(p.stdout.strip()[:400] or p.stderr.strip()[:400])
 sys.exit(p.returncode)

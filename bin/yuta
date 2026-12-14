@@ -59,6 +59,9 @@ repository automation (configure with `yuta config init`)
   forward <listen-port> <target-port> [bind-address]
   sidecar <command> [args]   run a child for the lifetime of its parent
   memguard           monitor memory pressure on a Linux host
+  commit -m <subject>  commit staged work as Yuta
+  push [--branch B]   publish the current branch through the Yuta App
+  pr --title T --body B [--ready]  open a draft PR through the App
   github-token <owner>
   close-fixed <commit> <evidence> [left]
 """
@@ -88,7 +91,8 @@ def cmd_run(args: list[str]) -> None:
         loaded = False
     if not loaded:
         print("yuta: persona is not loaded for %s; run `yuta install %s --persona`" % (backend, backend), file=sys.stderr)
-    os.execvp(exe, [exe] + rest)
+    from identity import IDENTITY
+    os.execvpe(exe, [exe] + rest, {**os.environ, **IDENTITY})
 
 
 def mark(ok: bool,text: str,detail: str="") -> bool:
@@ -114,6 +118,18 @@ def cmd_doctor(_: list[str]) -> int:
     if shutil.which("gh"):
         r = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True)
         good &= mark(r.returncode == 0, "gh authenticated")
+    from identity import APP_ID
+    app_dir = L.expand(L.CFG["github_app"]["config_dir"])
+    try:
+        with open(os.path.join(app_dir,"app.json")) as stream:
+            app = json.load(stream)
+        ready = isinstance(app,dict) and str(app.get("id")) == str(APP_ID) and os.path.isfile(os.path.join(app_dir,"private-key.pem"))
+    except (OSError, ValueError):
+        ready = False
+    if ready:
+        mark(True,"droak-yuta App files present")
+    else:
+        print("skip droak-yuta App unavailable. Agent publishing disabled.")
     cfg = L.config_path()
     if L.CONFIG_ERROR:
         good &= mark(False, "invalid config", L.CONFIG_ERROR)
@@ -178,6 +194,8 @@ def main(argv: list[str]) -> int:
         delegate("ops/local/verification.py", ["create" if cmd == "verification-skill" else "run", *args])
     elif cmd == "test":
         delegate("test.py", args)
+    elif cmd in ("commit", "push", "pr"):
+        delegate("ops/publish.py", [cmd, *args])
     elif cmd in ("maintain", "changes"):
         delegate("ops/dispatch.py", ["--" + cmd, *args])
     elif cmd in SCRIPTS:
