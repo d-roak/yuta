@@ -1,14 +1,16 @@
 from __future__ import annotations
 
-import fcntl, json, os, re, subprocess, sys, time
+import fcntl, json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
 
 PASEO = L.paseo_bin()
 DRY = "--dry-run" in sys.argv
 
-def run(*cmd: str,cwd: str|None=None,check: bool=True) -> subprocess.CompletedProcess[str]:
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=L.paseo_env(), cwd=cwd)
+FETCHED: dict[str,bool] = {}
+
+def run(*cmd: str,cwd: str|None=None,check: bool=True,timeout: int=600,env: dict[str,str]|None=None) -> subprocess.CompletedProcess[str]:
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env or L.paseo_env(), cwd=cwd)
     if check and p.returncode:
         raise RuntimeError("%s failed: %s" % (" ".join(cmd[:3]), p.stderr.strip()[:300]))
     return p
@@ -16,14 +18,24 @@ def run(*cmd: str,cwd: str|None=None,check: bool=True) -> subprocess.CompletedPr
 def js(*cmd: str,cwd: str|None=None) -> list[dict]:
     return json.loads(run(*cmd, cwd=cwd).stdout)
 
-def git(cwd: str,*a: str,check: bool=True) -> subprocess.CompletedProcess[str]:
-    return run("git", "-C", cwd, *a, check=check)
+def git(cwd: str,*a: str,check: bool=True,timeout: int=600,env: dict[str,str]|None=None) -> subprocess.CompletedProcess[str]:
+    return run("git", "-C", cwd, *a, check=check, timeout=timeout, env=env)
 
 def dirty(cwd: str) -> bool:
     return any(line != "?? .feedback/" for line in git(cwd, "status", "--porcelain").stdout.splitlines())
 
-def in_main(cwd: str) -> bool:
-    return (not dirty(cwd) and git(cwd, "fetch", "origin", "main", check=False).returncode == 0
+def fetched_main(cwd: str) -> bool:
+    key = os.path.realpath(os.path.join(cwd, git(cwd, "rev-parse", "--git-common-dir").stdout.strip()))
+    if key not in FETCHED:
+        try:
+            FETCHED[key] = git(cwd, "fetch", "origin", "main", check=False, timeout=60,
+                               env={**L.paseo_env(), "GIT_TERMINAL_PROMPT": "0"}).returncode == 0
+        except subprocess.TimeoutExpired:
+            FETCHED[key] = False
+    return FETCHED[key]
+
+def landed_in_main(cwd: str,branch: str) -> bool:
+    return (branch.startswith("agent/") and not dirty(cwd) and fetched_main(cwd)
             and git(cwd, "merge-base", "--is-ancestor", "HEAD", "origin/main", check=False).returncode == 0)
 
 def inactive(cwd: str,branch: str,settled: bool) -> tuple[dict|None,str]:
@@ -31,10 +43,10 @@ def inactive(cwd: str,branch: str,settled: bool) -> tuple[dict|None,str]:
                          "--json", "number,state,headRefOid,isCrossRepository", cwd=cwd) if not p["isCrossRepository"]]
     if any(p["state"] == "OPEN" for p in prs):
         return None, "PR open"
-    m = re.fullmatch(r"agent/issue-(\d+)(?:-r?\d+)?", branch)
+    m = L.ISSUE_BRANCH.fullmatch(branch)
     closed = [p for p in prs if p["state"] == "CLOSED"]
     if not closed and not (m and json.loads(run("gh", "issue", "view", m[1], "--json", "state", cwd=cwd).stdout)["state"] == "CLOSED"):
-        if settled and in_main(cwd):
+        if settled and landed_in_main(cwd, branch):
             return {"headRefName": ""}, "work already in main"
         return None, "still active (no merged or closed PR, issue open)"
     if dirty(cwd):

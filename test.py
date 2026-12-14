@@ -1022,11 +1022,16 @@ elif args[:2] != ["script","stop"]:
         age: int = 7200,
         local: bool = False,
         untracked: tuple[str, ...] = (),
+        landed: bool = False,
+        shadow: bool = False,
+        changes: tuple[str, ...] = (),
+        broken_origin: bool = False,
+        twin: bool = False,
     ) -> tuple[str, list[list[str]], list[list[str]]]:
         origin = self.directory / "origin.git"
         seed = self.directory / "seed"
         workspace = self.home / ".paseo/worktrees/abc/ws"
-        for stale in (origin, seed, workspace.parent, self.home / "calls"):
+        for stale in (origin, seed, workspace.parent, self.home / "calls", self.home / "fetches"):
             if stale.is_dir():
                 shutil.rmtree(stale)
             elif stale.exists():
@@ -1034,20 +1039,41 @@ elif args[:2] != ["script","stop"]:
         self.git(self.directory, "init", "-q", "--bare", "-b", "main", str(origin))
         seed.mkdir()
         self.git(seed, "init", "-q", "-b", "main")
-        self.git(seed, "commit", "-q", "--allow-empty", "-m", "base")
+        (seed / "tracked.txt").write_text("a")
+        (seed / "sub").mkdir()
+        (seed / "sub/keep.txt").write_text("a")
+        self.git(seed, "add", "tracked.txt", "sub/keep.txt")
+        self.git(seed, "commit", "-q", "-m", "base")
         self.git(seed, "push", "-q", str(origin), "main")
         workspace.parent.mkdir(parents=True)
         self.git(self.directory, "clone", "-q", str(origin), str(workspace))
         self.git(workspace, "switch", "-q", "-c", branch)
-        if "merged" in prs or local:
+        if "merged" in prs or local or landed:
             self.git(workspace, "commit", "-q", "--allow-empty", "-m", "work")
-        if "merged" in prs:
+        if "merged" in prs or landed:
             self.git(workspace, "push", "-q", "origin", "HEAD:main")
+        if shadow:
+            self.git(workspace, "branch", "-f", "main", "HEAD")
+        if "modify" in changes:
+            (workspace / "tracked.txt").write_text("b")
+        if "stage" in changes:
+            (workspace / "staged.txt").write_text("x")
+            self.git(workspace, "add", "staged.txt")
+        if broken_origin:
+            self.git(
+                workspace, "remote", "set-url", "origin", str(self.directory / "missing.git")
+            )
+        workspaces = [workspace]
+        if twin:
+            second = workspace.parent / "ws2"
+            self.git(workspace, "worktree", "add", "-q", "-b", "agent/issue-5", str(second))
+            workspaces.append(second)
         for name in untracked:
             target = workspace / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("x")
-        os.utime(workspace, (time.time() - age,) * 2)
+        for path in workspaces:
+            os.utime(path, (time.time() - age,) * 2)
         head = self.git(workspace, "rev-parse", "HEAD").strip()
         self.config.parent.mkdir(exist_ok=True)
         self.config.write_text(json.dumps({"state_dir": str(self.directory / "state")}))
@@ -1068,7 +1094,20 @@ elif args[:2] != ["script","stop"]:
         self.env["REAP_AGENTS"] = json.dumps(
             [{"workspaceId": "ws1", "status": status} for status in agents]
         )
-        self.env["REAP_WORKSPACE"] = str(workspace)
+        self.env["REAP_WORKSPACES"] = json.dumps([str(path) for path in workspaces])
+        self.env["REAL_GIT"] = shutil.which("git") or "git"
+        self.env.pop("GIT_TERMINAL_PROMPT", None)
+        self.write(
+            "bin/git",
+            """#!/usr/bin/env python3
+import os, sys
+from pathlib import Path
+if "fetch" in sys.argv[1:]:
+    with (Path.home() / "fetches").open("a") as stream:
+        print(os.environ.get("GIT_TERMINAL_PROMPT", ""), file=stream)
+os.execv(os.environ["REAL_GIT"], [os.environ["REAL_GIT"], *sys.argv[1:]])
+""",
+        ).chmod(0o755)
         tool = self.write(
             "bin/gh",
             """#!/usr/bin/env python3
@@ -1086,7 +1125,8 @@ if Path(sys.argv[0]).name == "gh":
     else:
         sys.exit(2)
 elif args[:2] == ["workspace", "ls"]:
-    print(json.dumps([{"isolation": "worktree", "cwd": os.environ["REAP_WORKSPACE"], "workspaceId": "ws1", "project": "web"}]))
+    print(json.dumps([{"isolation": "worktree", "cwd": cwd, "workspaceId": "ws%d" % (i + 1), "project": "web"}
+                      for i, cwd in enumerate(json.loads(os.environ["REAP_WORKSPACES"]))]))
 elif args[0] == "ls":
     print(os.environ["REAP_AGENTS"])
 elif args[:2] != ["script", "stop"] and args[:2] != ["workspace", "archive"]:
@@ -1116,10 +1156,65 @@ elif args[:2] != ["script", "stop"] and args[:2] != ["workspace", "archive"]:
         )
         self.assertEqual(archived, [])
 
+    def test_reap_ignores_no_other_untracked_name(self) -> None:
+        _, archived, _ = self.reap(untracked=(".feedback/page.html",))
+        self.assertEqual(len(archived), 1)
+        for names in (
+            (".feedback-notes",),
+            ("feedback/page.html",),
+            (".feedback",),
+            ("sub/.feedback/page.html",),
+        ):
+            with self.subTest(names=names):
+                _, archived, _ = self.reap(untracked=names)
+                self.assertEqual(archived, [])
+
     def test_reap_archives_work_already_in_main(self) -> None:
         output, archived, _ = self.reap()
         self.assertEqual(len(archived), 1)
         self.assertIn("work already in main", output)
+
+    def test_reap_keeps_changed_tree_already_in_main(self) -> None:
+        for change in ("modify", "stage"):
+            with self.subTest(change=change):
+                _, archived, _ = self.reap(changes=(change,))
+                self.assertEqual(archived, [])
+
+    def test_reap_keeps_when_main_cannot_be_fetched(self) -> None:
+        _, archived, _ = self.reap(broken_origin=True)
+        self.assertEqual(archived, [])
+
+    def test_reap_keeps_agent_in_error(self) -> None:
+        _, archived, _ = self.reap(agents=("error",))
+        self.assertEqual(archived, [])
+
+    def test_reap_ignores_feedback_page_when_closed(self) -> None:
+        for kwargs in ({"issue": "CLOSED"}, {"prs": ("closed",)}):
+            with self.subTest(kwargs=kwargs):
+                _, archived, _ = self.reap(untracked=(".feedback/page.html",), **kwargs)
+                self.assertEqual(len(archived), 1)
+                _, archived, _ = self.reap(untracked=("notes.txt",), **kwargs)
+                self.assertEqual(archived, [])
+
+    def test_reap_compares_against_origin_main(self) -> None:
+        for issue in ("OPEN", "CLOSED"):
+            with self.subTest(issue=issue, landed=True):
+                _, archived, _ = self.reap(landed=True, issue=issue)
+                self.assertEqual(len(archived), 1)
+            with self.subTest(issue=issue, landed=False):
+                _, archived, _ = self.reap(local=True, shadow=True, issue=issue)
+                self.assertEqual(archived, [])
+
+    def test_reap_applies_main_rule_to_agent_branches_only(self) -> None:
+        _, archived, _ = self.reap("agent/maintain-20261214")
+        self.assertEqual(len(archived), 1)
+        _, archived, _ = self.reap("feature/x")
+        self.assertEqual(archived, [])
+
+    def test_reap_fetches_main_once_per_repository(self) -> None:
+        _, archived, _ = self.reap(twin=True)
+        self.assertEqual(len(archived), 2)
+        self.assertEqual((self.home / "fetches").read_text().splitlines(), ["0"])
 
     def test_reap_keeps_open_pr(self) -> None:
         _, archived, _ = self.reap(prs=("open",))
