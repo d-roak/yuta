@@ -61,7 +61,9 @@ For an explicit interactive request, use the user’s signed-in GitHub CLI accou
 
 ## Publish agent work
 
-Use `yuta commit -m "<subject>"` for staged changes. Git records `Yuta <yuta@droak.sh>` as both author and committer. The command leaves personal Git settings alone. Run `yuta gate`, then `yuta push` and `yuta pr --title "<subject>" --body "<evidence>"` when authorized. Fetch `origin/main` before starting. Yuta checks each new commit against that base.
+Use `yuta commit -m "<subject>"` for staged changes. Git records `Yuta <yuta@droak.sh>` as both author and committer. The command leaves personal Git settings alone. Run `yuta gate`, then `yuta push` and `yuta pr --title "<subject>" --body "<evidence>"` when authorized. Fetch `origin/main` before starting.
+
+Yuta checks each agent commit on push, PR creation and merge. A branch can contain both Yuta commits and commits from `droak-yuta[bot] <365540166+droak-yuta[bot]@users.noreply.github.com>`. Each commit must use the same identity for author and committer and have a one-line Conventional Commit subject.
 
 Pushes and pull requests require the droak-yuta GitHub App on the target repository. The configured `github_app.config_dir` defaults to `~/.config/yuta-github-app`. It needs `app.json` with `{"id":6084119}` and the matching `private-key.pem`. Keep both outside repositories. Pushes use HTTPS even for SSH origins. GitHub controls account attribution and metadata for server-created squash commits.
 
