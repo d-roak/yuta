@@ -375,6 +375,41 @@ class YutaTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.hook("guard-bash", 0, command=command, cwd=repo)
 
+    def test_commit_guard_regressions(self) -> None:
+        repo = self.repo()
+        for command in (
+            "mkdir nd && cd nd && git init",
+            "git clone https://example.org/r.git d && cd d && git checkout -b agent/issue-1",
+            "git worktree add ../w2 && cd ../w2 && git status",
+            "git init newd2 && cd newd2 && git status",
+            "git -C newd init",
+            "git -C /nonexistent status",
+            "cd /nonexistent && git status",
+        ):
+            with self.subTest(command=command):
+                self.hook("guard-bash", 0, command=command, cwd=repo)
+        for command in (
+            'git commit -m \'docs: remove generated with Claude Code banner\'',
+            "git commit -m 'fix(guard): deny noreply@anthropic.com trailers'",
+        ):
+            with self.subTest(command=command):
+                self.hook("guard-bash", 0, command=command, cwd=repo)
+        for command in (
+            "git commit -m 'x' -m 'Generated with Claude Code'",
+            "git commit -m 'x' -m 'Signed-off-by: Bot <noreply@anthropic.com>'",
+            'git commit -m "x\n\nGenerated with [Claude Code](https://claude.ai)"',
+            "git commit -m $'x\\n\\nCo-authored-by: Claude <a@b.c>'",
+            "git commit -m $'x\\r\\nAssisted-by: Claude'",
+            "git commit -m $'Co-authored-by: Claude <a@b.c>'",
+            "git commit -m x -F /dev/zero",
+            "git commit -m x -F /dev",
+        ):
+            with self.subTest(command=command):
+                self.hook("guard-bash", 2, command=command, cwd=repo)
+        large = repo / "large.txt"
+        large.write_text("x" * 70000)
+        self.hook("guard-bash", 2, command="git commit -F large.txt", cwd=repo)
+
     def test_edit_guard(self) -> None:
         self.hook("guard-edit", 2, file_path="/x/app/.env")
         self.hook("guard-edit", 2, file_path="/x/app/pnpm-lock.yaml")

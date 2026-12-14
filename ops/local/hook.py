@@ -68,8 +68,8 @@ def own_agent_branches_only(args: list[str], cwd: Path) -> bool:
 
 ATTRIBUTION = re.compile(
     r"^\s*(co-authored-by|assisted-by):.*(claude|anthropic)"
-    r"|noreply@anthropic\.com"
-    r"|generated with .*claude",
+    r"|^\s*generated with .*claude"
+    r"|^\s*\S*(by|author):.*noreply@anthropic\.com",
     re.IGNORECASE | re.MULTILINE,
 )
 IDENTITY = re.compile(r"claude|anthropic", re.IGNORECASE)
@@ -80,6 +80,7 @@ HEREDOC = re.compile(
     r"<<-?[ \t]*(['\"]?)(\w+)\1[^\n]*\n.*?^[ \t]*\2[ \t]*$",
     re.DOTALL | re.MULTILINE,
 )
+MESSAGE_LIMIT = 65536
 GIT_COMMIT = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b")
 FILE_OPTION = re.compile(r"-[aveisqnp]*F(.*)")
 GLOBAL_WITH_VALUE = {
@@ -129,6 +130,26 @@ def split_commands(command: str) -> list[str]:
     return parts
 
 
+def existing(path: Path) -> Path:
+    while not path.is_dir() and path != path.parent:
+        path = path.parent
+    return path
+
+
+def variants(text: str) -> list[str]:
+    decoded = re.sub(r"\\[nr]", "\n", text)
+    forms = [text, decoded]
+    try:
+        forms.append(text.encode("latin-1", "backslashreplace").decode("unicode_escape"))
+    except ValueError:
+        pass
+    return [*forms, *(form.lstrip("$") for form in forms)]
+
+
+def attributed(text: str) -> bool:
+    return any(ATTRIBUTION.search(form) for form in variants(text))
+
+
 def parse_git(
     words: list[str],
 ) -> tuple[list[tuple[str, str]], list[str], str, list[str]]:
@@ -155,13 +176,16 @@ def resolve_alias(action: str, args: list[str], cwd: Path) -> tuple[str, list[st
     for _ in range(3):
         if action in ("commit", "push") or not re.fullmatch(r"[A-Za-z0-9_-]+", action):
             break
-        found = subprocess.run(
-            ["git", "config", "--get", f"alias.{action}"],
-            check=False,
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-        )
+        try:
+            found = subprocess.run(
+                ["git", "config", "--get", f"alias.{action}"],
+                check=False,
+                cwd=existing(cwd),
+                capture_output=True,
+                text=True,
+            )
+        except OSError:
+            break
         value = found.stdout.strip()
         if found.returncode or not value:
             break
@@ -227,20 +251,24 @@ def commit_denial(args: list[str], raw: str, cwd: Path) -> str | None:
         if value is not None and IDENTITY.search(value):
             return OWNER_ONLY
         for text in (arg, arg.partition("=")[2], arg[2:]):
-            if ATTRIBUTION.search(text):
+            if attributed(text):
                 return OWNER_ONLY
     for name in message_files(args):
         if name == "-":
             if "<<" not in raw:
                 return "git commit -F - reads a message that cannot be checked. Use -m or a heredoc."
             continue
+        path = cwd / Path(name).expanduser()
         try:
-            text = (cwd / Path(name).expanduser()).read_text(
-                encoding="utf-8", errors="replace"
-            )
+            if not path.is_file():
+                raise OSError(name)
+            with path.open("rb") as handle:
+                data = handle.read(MESSAGE_LIMIT + 1)
         except OSError:
             return f"Cannot read the commit message file {name} to check it."
-        if ATTRIBUTION.search(text):
+        if len(data) > MESSAGE_LIMIT:
+            return f"The commit message file {name} is too large to check."
+        if attributed(data.decode("utf-8", errors="replace")):
             return OWNER_ONLY
     return None
 
@@ -249,6 +277,7 @@ def git_denial(words: list[str], cwd: Path, raw: str = "") -> str | None:
     settings, directories, action, args = parse_git(words)
     for directory in directories:
         cwd = cwd / Path(directory).expanduser()
+    cwd = existing(cwd)
     for key, value in settings:
         if reason := config_denial(key, value):
             return reason
@@ -432,8 +461,8 @@ def main() -> int:
             reason = next(
                 (denial for path in paths if (denial := edit_denial(path))), None
             )
-    except (ValueError, OSError, TypeError) as exc:
-        reason = str(exc)
+    except Exception as exc:
+        reason = str(exc) or type(exc).__name__
     if reason:
         if event == "format":
             print(f"yuta hook format: {reason}", file=sys.stderr)
