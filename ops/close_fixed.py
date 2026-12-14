@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import json, os, re, subprocess, sys
+import json, os, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
 
@@ -16,7 +16,7 @@ def run(*cmd: str, check: bool=True) -> subprocess.CompletedProcess[str]:
     return p
 
 branch = run("git", "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
-m = re.fullmatch(r"agent/issue-(\d+)(?:-r\d+)?", branch)
+m = L.ISSUE_BRANCH.fullmatch(branch)
 if not m:
     sys.exit("NOT CLOSED: branch %s is not agent/issue-N" % branch)
 n = m[1]

@@ -8,6 +8,8 @@ ROOT = os.path.dirname(OPS)
 
 MERGE_PENDING = 4
 
+ISSUE_BRANCH = re.compile(r"agent/issue-(\d+)(?:-r?\d+)?")
+
 DEFAULTS = {
     "owner": "",
     "state_dir": "~/.local/state/yuta",
