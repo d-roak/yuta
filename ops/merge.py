@@ -12,7 +12,7 @@ from typing import TypedDict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
-from identity import BOT, allowed_author, app_env, login, valid_commits
+from identity import BOT, COMMIT_RULE, allowed_author, app_env, login, valid_commits
 from policy import Decision, Snapshot, approved, ci_state, decide, policy_for
 
 parser = argparse.ArgumentParser(prog="yuta merge")
@@ -192,9 +192,7 @@ if (
         ).stdout
     )
     if not valid_commits(commits, head):
-        sys.exit(
-            "NOT MERGED: every agent commit must use Yuta identity and a single conventional subject"
-        )
+        sys.exit(f"NOT MERGED: {COMMIT_RULE}")
 snapshot = Snapshot(
     current=current,
     held=held,

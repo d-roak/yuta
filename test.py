@@ -22,6 +22,8 @@ sys.path.insert(0, str(ROOT / "ops"))
 from policy import Decision, decide
 
 CODEX_START = "# harness:start (managed by harness/mcp/install.sh)"
+APP_NAME = "droak-yuta[bot]"
+APP_EMAIL = "365540166+droak-yuta[bot]@users.noreply.github.com"
 
 
 class YutaTests(unittest.TestCase):
@@ -425,6 +427,21 @@ print("created")
         )
         self.git(repo, "switch", "--detach")
         self.yuta("push", "--branch", "main", cwd=repo, status=1)
+        self.git(
+            repo,
+            "-c",
+            f"user.name={APP_NAME}",
+            "-c",
+            f"user.email={APP_EMAIL}",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "test: add rehearsal",
+        )
+        (repo / "file").write_text("revision")
+        self.git(repo, "add", "file")
+        self.yuta("commit", "-m", "test: revise rehearsal", cwd=repo)
+        self.yuta("gate", cwd=repo)
         self.assertIn(
             ":refs/heads/agent/issue-4",
             self.yuta("push", "--branch", "agent/issue-4", cwd=repo),
@@ -813,7 +830,7 @@ if "ROLLUP" in os.environ:
 if args[0] == "api" and "/commits" in args[1]:
     actor = {"name":"Yuta","email":"yuta@droak.sh"}
     entry = {"sha":pr["headRefOid"],"commit":{"author":actor,"committer":actor,"message":"fix: test"}}
-    print(json.dumps([[entry]] if not os.getenv("BAD_COMMIT") else [[{"commit":{}},entry]]))
+    print(os.getenv("COMMIT_PAGES", json.dumps([[entry]])))
 elif args[0] == "api" and "/reviews" in args[1]:
     reviews = [{"user":{"login":"reviewer"},"state":"APPROVED","commit_id":pr["headRefOid"]}]
     print(json.dumps([json.loads(os.environ.get("REVIEWS", json.dumps(reviews)))]))
@@ -985,12 +1002,44 @@ elif args[:2] != ["script","stop"]:
 
     def test_agent_pr_identity(self) -> None:
         actions = self.automation()
-        self.env.update(CI_STATE="SUCCESS", BAD_COMMIT="1")
-        self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"], status=1)
-        del self.env["BAD_COMMIT"]
+        self.env["CI_STATE"] = "SUCCESS"
+        head = self.env["HEAD_OID"]
+        bot = {"name": APP_NAME, "email": APP_EMAIL}
+        yuta = {"name": "Yuta", "email": "yuta@droak.sh"}
+        first = {"author": bot, "committer": bot, "message": "test: add rehearsal"}
+        parent = {"sha": "b" * 40, "commit": first}
+        revision = {
+            "sha": head,
+            "commit": {
+                "author": yuta,
+                "committer": yuta,
+                "message": "test: revise rehearsal",
+            },
+        }
+        wrong_id = dict(bot, email="1+droak-yuta[bot]@users.noreply.github.com")
+        other = dict(bot, name="other[bot]")
+        for invalid in (
+            {},
+            dict(first, author=yuta),
+            dict(first, committer=yuta),
+            dict(first, author=wrong_id, committer=wrong_id),
+            dict(first, author=other, committer=other),
+            dict(first, message=None),
+            dict(first, message="test: rehearsal\n\ntrailer"),
+        ):
+            with self.subTest(invalid=invalid):
+                self.env["COMMIT_PAGES"] = json.dumps(
+                    [[dict(parent, commit=invalid)], [revision]]
+                )
+                self.yuta("merge", "app/web", "5", "--reviewed", head, status=1)
+        del self.env["COMMIT_PAGES"]
         self.env["PR_AUTHOR"] = "worker"
-        self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"], status=1)
+        self.yuta("merge", "app/web", "5", "--reviewed", head, status=1)
         self.assertFalse(actions.exists())
+        del self.env["PR_AUTHOR"]
+        self.env["COMMIT_PAGES"] = json.dumps([[parent], [revision]])
+        self.yuta("merge", "app/web", "5", "--reviewed", head)
+        self.assertEqual(json.loads(actions.read_text())[-1], head)
 
     def test_revoked_review_drops_queue_entry(self) -> None:
         actions = self.automation()

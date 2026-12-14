@@ -10,6 +10,11 @@ APP_ID = 6084119
 NAME = "Yuta"
 EMAIL = "yuta@droak.sh"
 BOT = "droak-yuta[bot]"
+BOT_EMAIL = f"365540166+{BOT}@users.noreply.github.com"
+COMMIT_RULE = (
+    f"Use {NAME} or {BOT} as both author and committer on each commit. "
+    "Write a single Conventional Commit subject."
+)
 IDENTITY = {
     f"GIT_{role}_{key}": value
     for role in ("AUTHOR", "COMMITTER")
@@ -23,6 +28,17 @@ REPO = re.compile(r"[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+")
 
 def valid_message(message: str) -> bool:
     return bool(SUBJECT.fullmatch(message)) and len(message.splitlines()) == 1
+
+
+def valid_commit(
+    author: tuple[object, object], committer: tuple[object, object], message: object
+) -> bool:
+    return (
+        author == committer
+        and author in ((NAME, EMAIL), (BOT, BOT_EMAIL))
+        and isinstance(message, str)
+        and valid_message(message)
+    )
 
 
 def login(value: str) -> str:
@@ -44,16 +60,13 @@ def valid_commits(pages: list, head: str) -> bool:
         if not isinstance(item, dict) or not isinstance(item.get("commit"), dict):
             return False
         commit = item["commit"]
-        for key in ("author", "committer"):
-            actor = commit.get(key)
-            if (
-                not isinstance(actor, dict)
-                or actor.get("name") != NAME
-                or actor.get("email") != EMAIL
-            ):
-                return False
-        if not isinstance(commit.get("message"), str) or not valid_message(
-            commit["message"]
+        author, committer = commit.get("author"), commit.get("committer")
+        if not isinstance(author, dict) or not isinstance(committer, dict):
+            return False
+        if not valid_commit(
+            (author.get("name"), author.get("email")),
+            (committer.get("name"), committer.get("email")),
+            commit.get("message"),
         ):
             return False
     return bool(commits) and commits[-1].get("sha") == head

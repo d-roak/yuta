@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import yuta_lib as L
-from identity import EMAIL, IDENTITY, NAME, REPO, app_env, valid_message
+from identity import COMMIT_RULE, IDENTITY, REPO, app_env, valid_commit, valid_message
 
 
 def git(*args: str) -> str:
@@ -28,13 +28,11 @@ def verify(head: str) -> None:
     if not commits:
         raise ValueError("no new commits against origin/main")
     for oid in commits:
-        metadata = git(
+        author, email, committer, committer_email, message = git(
             "show", "-s", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B", oid
         ).split("\0")
-        if metadata[:4] != [NAME, EMAIL, NAME, EMAIL] or not valid_message(metadata[4]):
-            raise ValueError(
-                f"{oid[:12]} needs Yuta as author and committer and a single conventional subject"
-            )
+        if not valid_commit((author, email), (committer, committer_email), message):
+            raise ValueError(f"Invalid commit {oid[:12]}. {COMMIT_RULE}")
 
 
 def publish(args: argparse.Namespace) -> None:
