@@ -68,7 +68,7 @@ def own_agent_branches_only(args: list[str], cwd: Path) -> bool:
 
 ATTRIBUTION = re.compile(
     r"^\s*(co-authored-by|assisted-by):.*(claude|anthropic)"
-    r"|^\s*generated with .*claude"
+    r"|^[^\w\n]*generated with .*claude"
     r"|^\s*\S*(by|author):.*noreply@anthropic\.com",
     re.IGNORECASE | re.MULTILINE,
 )
@@ -82,6 +82,11 @@ HEREDOC = re.compile(
 )
 MESSAGE_LIMIT = 65536
 GIT_COMMIT = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b")
+COMMIT_SEGMENT = re.compile(
+    r"^\s*(?:(?:env|command)\s+|[A-Za-z_]\w*=\S*\s+|-\S+\s+)*"
+    r"git\b[^\n;&|]*\bcommit\b"
+)
+RAW_COMMIT = re.compile(r"\bgit\b.*\bcommit\b", re.DOTALL)
 FILE_OPTION = re.compile(r"-[aveisqnp]*F(.*)")
 GLOBAL_WITH_VALUE = {
     "-c",
@@ -130,10 +135,25 @@ def split_commands(command: str) -> list[str]:
     return parts
 
 
+def is_directory(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except (OSError, ValueError):
+        return False
+
+
 def existing(path: Path) -> Path:
-    while not path.is_dir() and path != path.parent:
+    while not is_directory(path) and path != path.parent:
         path = path.parent
     return path
+
+
+def expand(name: str) -> Path:
+    path = Path(name)
+    try:
+        return path.expanduser()
+    except (RuntimeError, OSError):
+        return path
 
 
 def variants(text: str) -> list[str]:
@@ -258,7 +278,7 @@ def commit_denial(args: list[str], raw: str, cwd: Path) -> str | None:
             if "<<" not in raw:
                 return "git commit -F - reads a message that cannot be checked. Use -m or a heredoc."
             continue
-        path = cwd / Path(name).expanduser()
+        path = cwd / expand(name)
         try:
             if not path.is_file():
                 raise OSError(name)
@@ -276,7 +296,7 @@ def commit_denial(args: list[str], raw: str, cwd: Path) -> str | None:
 def git_denial(words: list[str], cwd: Path, raw: str = "") -> str | None:
     settings, directories, action, args = parse_git(words)
     for directory in directories:
-        cwd = cwd / Path(directory).expanduser()
+        cwd = cwd / expand(directory)
     cwd = existing(cwd)
     for key, value in settings:
         if reason := config_denial(key, value):
@@ -341,7 +361,7 @@ def bash_denial(command: str, cwd: Path) -> str | None:
         try:
             words = shlex.split(part)
         except ValueError:
-            if GIT_COMMIT.search(part):
+            if COMMIT_SEGMENT.search(part):
                 return "Cannot parse this git commit command. Simplify the quoting."
             continue
         while words and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0]):
@@ -351,7 +371,7 @@ def bash_denial(command: str, cwd: Path) -> str | None:
         if not words:
             continue
         if words[0] == "cd" and len(words) > 1:
-            cwd = cwd / Path(words[1]).expanduser()
+            cwd = cwd / expand(words[1])
         elif words[0] == "git" and len(words) > 1:
             reason = git_denial(words, cwd, command)
             if reason:
@@ -451,7 +471,14 @@ def main() -> int:
             workdir = value.get("workdir", str(cwd))
             if not isinstance(workdir, str) or not (cwd / workdir).is_dir():
                 raise ValueError("workdir must be an existing directory")
-            reason = bash_denial(command, cwd / workdir)
+            try:
+                reason = bash_denial(command, cwd / workdir)
+            except Exception as exc:
+                reason = (
+                    f"Cannot check this git commit command: {exc or type(exc).__name__}."
+                    if RAW_COMMIT.search(command)
+                    else None
+                )
         else:
             paths = edit_paths(value)
             if event == "format":
@@ -461,8 +488,10 @@ def main() -> int:
             reason = next(
                 (denial for path in paths if (denial := edit_denial(path))), None
             )
-    except Exception as exc:
+    except (ValueError, OSError, TypeError) as exc:
         reason = str(exc) or type(exc).__name__
+    except Exception:
+        reason = None
     if reason:
         if event == "format":
             print(f"yuta hook format: {reason}", file=sys.stderr)

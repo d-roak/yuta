@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import shlex
@@ -9,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -409,6 +411,83 @@ class YutaTests(unittest.TestCase):
         large = repo / "large.txt"
         large.write_text("x" * 70000)
         self.hook("guard-bash", 2, command="git commit -F large.txt", cwd=repo)
+
+    def test_guard_degrades_on_unreadable_paths_and_bad_users(self) -> None:
+        repo = self.repo()
+        noperm = repo / "noperm"
+        (noperm / "inner").mkdir(parents=True)
+        noperm.chmod(0)
+        self.addCleanup(noperm.chmod, 0o755)
+        for command in (
+            "cd /root/x && git status",
+            "cd /proc/1/root/x && git status",
+            "cd noperm/inner && git status",
+            "git -C noperm/inner/deeper status",
+            f"cd {'a' * 300} && git status",
+            f"cd {'/'.join(['d' * 50] * 120)} && git status",
+            f"git -C {'a' * 300} status",
+            "cd ~nosuchuser && ls",
+            "cd ~nosuchuser && git status",
+            "git -C ~nosuchuser status",
+            "echo git commit \"unbalanced",
+            "echo done # git commit -m 'unbalanced",
+        ):
+            with self.subTest(command=command):
+                self.hook("guard-bash", 0, command=command, cwd=repo)
+        for command in (
+            "git commit -m 'unbalanced",
+            "FOO=1 git commit -m 'unbalanced",
+            "env git commit -m 'unbalanced",
+            "command git commit -m 'unbalanced",
+            "cd noperm/inner && git commit -m x --author=Claude",
+            "cd ~nosuchuser && git commit -m x --author=Claude",
+        ):
+            with self.subTest(command=command):
+                self.hook("guard-bash", 2, command=command, cwd=repo)
+        banner = "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+        for command in (
+            f"git commit -m '{banner}'",
+            f"git commit -m 'x\n\n{banner}'",
+            f'git commit -m "x\n\n{banner}"',
+            "git commit -m 'x' -m '🤖 generated with claude'",
+        ):
+            with self.subTest(command=command):
+                self.hook("guard-bash", 2, command=command, cwd=repo)
+        self.hook(
+            "guard-bash",
+            0,
+            command="git commit -m 'docs: remove generated with Claude Code banner'",
+            cwd=repo,
+        )
+
+    def test_guard_allows_unexpected_failures_for_other_commands(self) -> None:
+        sys.path.insert(0, str(ROOT / "ops/local"))
+        self.addCleanup(sys.path.remove, str(ROOT / "ops/local"))
+        import hook
+
+        def boom(*_args: object, **_kwargs: object) -> None:
+            raise RuntimeError("boom")
+
+        for command, status in (
+            ("ls -la", 0),
+            ("cd /tmp && git status", 0),
+            ("git status", 0),
+            ("git commit -m x", 2),
+            ("cd /tmp; git commit -m x", 2),
+        ):
+            with self.subTest(command=command):
+                payload = json.dumps(
+                    {"cwd": str(ROOT), "tool_input": {"command": command}}
+                )
+                stdin = io.StringIO(payload)
+                stderr = io.StringIO()
+                with (
+                    mock.patch.object(hook, "bash_denial", boom),
+                    mock.patch.object(sys, "stdin", stdin),
+                    mock.patch.object(sys, "stderr", stderr),
+                    mock.patch.object(sys, "argv", ["hook", "guard-bash"]),
+                ):
+                    self.assertEqual(hook.main(), status)
 
     def test_edit_guard(self) -> None:
         self.hook("guard-edit", 2, file_path="/x/app/.env")
