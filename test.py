@@ -42,6 +42,10 @@ class YutaTests(unittest.TestCase):
             "YUTA_LEGACY_DIRS": "",
         }
         for name in (
+            "GIT_AUTHOR_NAME",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMITTER_EMAIL",
             "GH_TOKEN",
             "GITHUB_TOKEN",
             "GH_ENTERPRISE_TOKEN",
