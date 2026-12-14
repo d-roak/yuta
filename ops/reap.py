@@ -22,7 +22,7 @@ def git(cwd: str,*a: str,check: bool=True,timeout: int=600,env: dict[str,str]|No
     return run("git", "-C", cwd, *a, check=check, timeout=timeout, env=env)
 
 def dirty(cwd: str) -> bool:
-    return any(line != "?? .feedback/" for line in git(cwd, "status", "--porcelain").stdout.splitlines())
+    return any(line != "?? .feedback/" for line in git(cwd, "status", "--porcelain", "--untracked-files=normal").stdout.splitlines())
 
 def fetched_main(cwd: str) -> bool:
     key = os.path.realpath(os.path.join(cwd, git(cwd, "rev-parse", "--git-common-dir").stdout.strip()))

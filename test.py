@@ -1027,6 +1027,7 @@ elif args[:2] != ["script","stop"]:
         changes: tuple[str, ...] = (),
         broken_origin: bool = False,
         twin: bool = False,
+        hide_untracked: bool = False,
     ) -> tuple[str, list[list[str]], list[list[str]]]:
         origin = self.directory / "origin.git"
         seed = self.directory / "seed"
@@ -1063,6 +1064,8 @@ elif args[:2] != ["script","stop"]:
             self.git(
                 workspace, "remote", "set-url", "origin", str(self.directory / "missing.git")
             )
+        if hide_untracked:
+            self.git(workspace, "config", "status.showUntrackedFiles", "no")
         workspaces = [workspace]
         if twin:
             second = workspace.parent / "ws2"
@@ -1183,6 +1186,31 @@ elif args[:2] != ["script", "stop"] and args[:2] != ["workspace", "archive"]:
     def test_reap_keeps_when_main_cannot_be_fetched(self) -> None:
         _, archived, _ = self.reap(broken_origin=True)
         self.assertEqual(archived, [])
+
+    def test_reap_keeps_untracked_files_hidden_by_git_config(self) -> None:
+        _, archived, _ = self.reap(untracked=("notes.txt",), hide_untracked=True)
+        self.assertEqual(archived, [])
+
+    def test_reap_does_not_cache_a_failed_fetch_as_success(self) -> None:
+        _, archived, _ = self.reap(twin=True, broken_origin=True)
+        self.assertEqual(archived, [])
+        self.assertEqual(len((self.home / "fetches").read_text().splitlines()), 1)
+
+    def test_reap_keeps_workspace_with_running_agent(self) -> None:
+        for status in ("running", "initializing"):
+            with self.subTest(status=status):
+                _, archived, _ = self.reap(prs=("merged",), agents=(status,))
+                self.assertEqual(archived, [])
+        for status in ("idle", "error", "closed"):
+            with self.subTest(status=status):
+                _, archived, _ = self.reap(prs=("merged",), agents=(status,))
+                self.assertEqual(len(archived), 1)
+
+    def test_reap_matches_agent_prefix_with_slash(self) -> None:
+        for branch in ("agent-x/foo", "agentic/foo", "agent"):
+            with self.subTest(branch=branch):
+                _, archived, _ = self.reap(branch)
+                self.assertEqual(archived, [])
 
     def test_reap_keeps_agent_in_error(self) -> None:
         _, archived, _ = self.reap(agents=("error",))
