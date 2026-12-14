@@ -1028,19 +1028,11 @@ elif args[:2] != ["script","stop"]:
         broken_origin: bool = False,
         twin: bool = False,
         hide_untracked: bool = False,
-        hang: bool = False,
     ) -> tuple[str, list[list[str]], list[list[str]]]:
         origin = self.directory / "origin.git"
         seed = self.directory / "seed"
         workspace = self.home / ".paseo/worktrees/abc/ws"
-        for stale in (
-            origin,
-            seed,
-            workspace.parent,
-            self.home / "calls",
-            self.home / "fetches",
-            self.home / "hang.pid",
-        ):
+        for stale in (origin, seed, workspace.parent, self.home / "calls", self.home / "fetches"):
             if stale.is_dir():
                 shutil.rmtree(stale)
             elif stale.exists():
@@ -1074,12 +1066,6 @@ elif args[:2] != ["script","stop"]:
             )
         if hide_untracked:
             self.git(workspace, "config", "status.showUntrackedFiles", "no")
-        if hang:
-            hanger = self.write(
-                "hang.sh", '#!/bin/sh\necho $$ > "$HOME/hang.pid"\nexec sleep 100\n'
-            )
-            hanger.chmod(0o755)
-            self.git(workspace, "config", "remote.origin.uploadpack", str(hanger))
         workspaces = [workspace]
         if twin:
             second = workspace.parent / "ws2"
@@ -1209,20 +1195,6 @@ elif args[:2] != ["script", "stop"] and args[:2] != ["workspace", "archive"]:
         _, archived, _ = self.reap(twin=True, broken_origin=True)
         self.assertEqual(archived, [])
         self.assertEqual(len((self.home / "fetches").read_text().splitlines()), 1)
-
-    def test_reap_gives_up_on_a_hung_fetch_and_stops_its_helper(self) -> None:
-        self.env["YUTA_REAP_FETCH_TIMEOUT"] = "1"
-        started = time.monotonic()
-        output, archived, _ = self.reap(twin=True, hang=True)
-        self.assertLess(time.monotonic() - started, 20)
-        self.assertEqual(archived, [])
-        self.assertNotIn("error", output)
-        self.assertEqual(len((self.home / "fetches").read_text().splitlines()), 1)
-        pid = int((self.home / "hang.pid").read_text())
-        self.addCleanup(lambda: subprocess.run(["kill", "-9", str(pid)], capture_output=True))
-        time.sleep(0.5)
-        stat = Path(f"/proc/{pid}/stat")
-        self.assertTrue(not stat.exists() or stat.read_text().rsplit(")", 1)[1].split()[0] == "Z")
 
     def test_reap_keeps_workspace_with_running_agent(self) -> None:
         for status in ("running", "initializing"):

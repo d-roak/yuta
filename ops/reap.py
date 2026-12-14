@@ -1,25 +1,16 @@
 from __future__ import annotations
 
-import fcntl, json, os, signal, subprocess, sys, time
+import fcntl, json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
 
 PASEO = L.paseo_bin()
 DRY = "--dry-run" in sys.argv
 
-FETCH_TIMEOUT = float(os.environ.get("YUTA_REAP_FETCH_TIMEOUT", "60"))
 FETCHED: dict[str,bool] = {}
 
-def run(*cmd: str,cwd: str|None=None,check: bool=True,timeout: float=600,env: dict[str,str]|None=None) -> subprocess.CompletedProcess[str]:
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            env=env or L.paseo_env(), cwd=cwd, start_new_session=True)
-    try:
-        out, err = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
-        proc.communicate()
-        raise
-    p = subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+def run(*cmd: str,cwd: str|None=None,check: bool=True,timeout: int=600,env: dict[str,str]|None=None) -> subprocess.CompletedProcess[str]:
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env or L.paseo_env(), cwd=cwd)
     if check and p.returncode:
         raise RuntimeError("%s failed: %s" % (" ".join(cmd[:3]), p.stderr.strip()[:300]))
     return p
@@ -27,7 +18,7 @@ def run(*cmd: str,cwd: str|None=None,check: bool=True,timeout: float=600,env: di
 def js(*cmd: str,cwd: str|None=None) -> list[dict]:
     return json.loads(run(*cmd, cwd=cwd).stdout)
 
-def git(cwd: str,*a: str,check: bool=True,timeout: float=600,env: dict[str,str]|None=None) -> subprocess.CompletedProcess[str]:
+def git(cwd: str,*a: str,check: bool=True,timeout: int=600,env: dict[str,str]|None=None) -> subprocess.CompletedProcess[str]:
     return run("git", "-C", cwd, *a, check=check, timeout=timeout, env=env)
 
 def dirty(cwd: str) -> bool:
@@ -37,7 +28,7 @@ def fetched_main(cwd: str) -> bool:
     key = os.path.realpath(os.path.join(cwd, git(cwd, "rev-parse", "--git-common-dir").stdout.strip()))
     if key not in FETCHED:
         try:
-            FETCHED[key] = git(cwd, "fetch", "origin", "main", check=False, timeout=FETCH_TIMEOUT,
+            FETCHED[key] = git(cwd, "fetch", "origin", "main", check=False, timeout=60,
                                env={**L.paseo_env(), "GIT_TERMINAL_PROMPT": "0"}).returncode == 0
         except subprocess.TimeoutExpired:
             FETCHED[key] = False
