@@ -30,3 +30,7 @@ description: Create or maintain an app-owned verification CLI and Feature Map fo
 
 - Repository gate: `verify`.
 - Bug root cause: `debug`.
+
+## Check runtime behavior
+
+Copy `contracts.example.json` to `contracts.json` beside `control-app.py` once the gate can reach the local app. Map each Feature Map slug to read-only commands and expected JSON fields. Run `yuta verify-app contracts`. Each command gets 30 seconds. The gate runs these checks whenever the manifest exists and records only feature names, commands and outcomes.

@@ -17,7 +17,7 @@ Block concrete regressions, duplicated rules, abandoned callers and unnecessary 
 
 For an assigned automatic review, group all blockers for this head into one request. Run `yuta changes <repo> <pr> <full-head> "<file:line and required fix>"`. Stop the merge. Review the new head from scratch. Escalate after two revision rounds. Use `correct` for recurring findings.
 
-Only the assigned independent approver with existing merge authority may attest both passes with `yuta merge <repo> <pr> --reviewed <full-head>`. Never attest a head you implemented or a revised head you have not reviewed. A review grants no new Git authority.
+For an automatic PR, the assigned independent approver must record a GitHub approval against the full commit SHA using a configured reviewer identity distinct from the author. After both passes, use `yuta merge <repo> <pr> --reviewed <full-head>`. Never attest a head you implemented or a revised head you have not reviewed. A review grants no new Git authority.
 
 ## Pass 1: correctness
 - Every branch reachable? Every error path handled or deliberately propagated?

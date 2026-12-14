@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import fnmatch, os, re, subprocess, sys
 
 SLASH = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".sol", ".go", ".java", ".c", ".h", ".cpp"}
@@ -7,30 +9,32 @@ ALLOW = re.compile(r"eslint-(disable|enable)|oxlint-|biome-ignore|@ts-(expect-er
 DOC_NAMES = {"README.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "LICENSE.md", "SKILL.md"}
 DOC_EXEMPT = re.compile(r"(^|/)(\.agents|\.claude|\.codex|skills|agents|prompts|fixtures|testdata)/|(^|/)SKILL\.md$")
 
-def git(*args):
+def git(*args: str) -> str:
     return subprocess.run(("git",) + args, capture_output=True, text=True).stdout
 
-def added_lines(rng):
-    out = {}
+def added_lines(rng: list[str]) -> dict[str,set[int]]:
+    out: dict[str,set[int]] = {}
     path = None
     for line in git("diff", "-U0", "--no-color", "--diff-filter=AM", *rng).splitlines():
         if line.startswith("+++ b/"):
             path = line[6:]
         elif line.startswith("@@") and path:
             m = re.search(r"\+(\d+)(?:,(\d+))?", line)
+            if not m:
+                sys.exit("invalid Git diff hunk")
             start, count = int(m.group(1)), int(m.group(2) or 1)
             out.setdefault(path, set()).update(range(start, start + count))
     return out
 
-def added_files(rng):
+def added_files(rng: list[str]) -> list[str]:
     return [l[2:].strip() for l in git("diff", "--name-status", "--no-color", "--diff-filter=A", *rng).splitlines()]
 
-def content(path, staged):
+def content(path: str, staged: bool) -> str:
     if staged:
         return git("show", ":" + path)
     return git("show", "HEAD:" + path)
 
-def comment_lines(text, ext):
+def comment_lines(text: str,ext: str) -> dict[int,str]:
     found = {}
     lines = text.splitlines()
     block = False
@@ -74,7 +78,7 @@ def comment_lines(text, ext):
                 prev = s
     return found
 
-def main():
+def main() -> int:
     staged = "--staged" in sys.argv
     base = None
     if "--base" in sys.argv:

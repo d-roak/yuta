@@ -106,6 +106,8 @@ def install_hooks(path: Path, claude: bool) -> None:
     if not isinstance(hooks, dict):
         raise TypeError(f"{path}: hooks must be an object")
     ours = read_object(ROOT / "hooks/hooks.json")["hooks"]
+    if not isinstance(ours,dict):
+        raise TypeError("expected a hooks object")
     legacy_roots = [str(ROOT), *os.environ.get("YUTA_LEGACY_DIRS", "").split(":")]
     owned_commands = {
         command

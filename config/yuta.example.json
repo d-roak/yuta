@@ -32,7 +32,12 @@
 		"checkouts": {},
 		"auto_approve_repos": []
 	},
-	"merge": { "authors": ["your-github-login"] },
+	"merge": {
+		"authors": ["your-github-login"],
+		"policies": {
+			"your-org/your-repo": { "checks": ["verify"], "reviewers": ["independent-reviewer"] }
+		}
+	},
 	"approver": {
 		"repos": [],
 		"branch_prefixes": ["agent/issue-"],

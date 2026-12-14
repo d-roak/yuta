@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import argparse, json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
@@ -9,14 +11,16 @@ if not os.path.isfile("/proc/meminfo"):
 
 P = L.paseo_bin()
 env = L.paseo_env()
-def mem():
+def mem() -> tuple[int,int]:
     m = {l.split(":")[0]: int(l.split()[1]) // 1024 for l in open("/proc/meminfo")}
     return m["MemAvailable"], m["SwapFree"]
-def running():
+def running() -> list[dict]:
     out = json.loads(subprocess.run([P, "ls", "--json"], capture_output=True, text=True, env=env).stdout)
     return sorted([a for a in out if str(a.get("status")).lower() == "running" and a.get("name", "").startswith("issues:")],
                   key=lambda a: a.get("createdAt", ""))
-paused, idle_since, end = [], None, time.time() + 4 * 3600
+paused: list[str] = []
+idle_since: float | None = None
+end = time.time() + 4 * 3600
 log = open(L.state_path("memguard.log"), "a")
 while time.time() < end:
     avail, swapfree = mem(); run = running()

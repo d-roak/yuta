@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
@@ -7,7 +9,7 @@ if len(sys.argv) not in (3, 4) or not sys.argv[2].strip():
 commit, evidence = sys.argv[1], sys.argv[2].strip()
 left = sys.argv[3].strip() if len(sys.argv) == 4 else ""
 
-def run(*cmd, check=True):
+def run(*cmd: str, check: bool=True) -> subprocess.CompletedProcess[str]:
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if check and p.returncode:
         sys.exit("NOT CLOSED: %s failed: %s" % (" ".join(cmd[:3]), p.stderr.strip()[:300]))

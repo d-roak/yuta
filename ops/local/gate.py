@@ -68,7 +68,9 @@ def plan(root: str, changed: list[str]) -> list[list[str]]:
     cmds = []
     rust = [c for c in changed if c.endswith((".rs", "Cargo.toml", "Cargo.lock"))]
     if rust and os.path.exists(os.path.join(root, "Cargo.toml")):
-        pkgs = sorted({package_for(c, root) for c in rust} - {None})
+        pkgs = sorted(
+            {name for c in rust if (name := package_for(c, root)) is not None}
+        )
         scope = (
             [arg for package in pkgs for arg in ("-p", package)]
             if pkgs
@@ -207,11 +209,22 @@ def main() -> int:
         changed.extend(paths("ls-files", "--others", "--exclude-standard", "-z"))
         quality.append("--worktree")
     cmds = [quality, *plan(root, changed)]
+    verify = [
+        sys.executable,
+        "-I",
+        os.path.join(os.path.dirname(__file__), "verification.py"),
+        "run",
+        "contracts",
+    ]
+    if Path(".claude/skills/verify-app/contracts.json").is_file():
+        cmds.append(verify)
     if args.plan:
         print("\n".join(shlex.join(cmd) for cmd in cmds))
         return 0
+    if not worktree:
+        Path(stamp_path()).unlink(missing_ok=True)
     with slot():
-        results = []
+        results: list[dict[str, object]] = []
         for cmd in cmds:
             started = time.time()
             p = subprocess.run(
@@ -227,6 +240,8 @@ def main() -> int:
                 )
                 return 1
             results.append({"cmd": display, "seconds": took})
+            if cmd == verify:
+                results[-1]["runtime"] = json.loads(p.stdout)["checks"]
             print(f"ok {took}s {display}")
     if worktree:
         print(f"worktree gate passed ({len(cmds)} checks, no push stamp)")
@@ -235,7 +250,17 @@ def main() -> int:
         sys.exit("tree changed during verification, rerun the gate")
     path = stamp_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    Path(path).write_text(json.dumps({"at": int(time.time()), "checks": results}))
+    Path(path).write_text(
+        json.dumps(
+            {
+                "at": int(time.time()),
+                "head": git("rev-parse", "HEAD"),
+                "base": merge_base,
+                "tree": start_tree,
+                "checks": results,
+            }
+        )
+    )
     print(f"gate passed for tree {start_tree[:10]} ({len(cmds)} checks)")
     return 0
 

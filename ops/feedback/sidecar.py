@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import argparse, os, signal, subprocess, sys, time
 
 parser = argparse.ArgumentParser(prog="yuta sidecar")
@@ -11,7 +13,7 @@ if not command:
 parent = os.getppid()
 child = subprocess.Popen(command, start_new_session=True)
 
-def stop(*_):
+def stop(*_: object) -> None:
     try:
         os.killpg(child.pid, signal.SIGTERM)
         child.wait(timeout=10)

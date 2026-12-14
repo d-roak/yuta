@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import json, os, shutil, sys
+import json, os, re, shutil, sys
 
 HOME = os.path.expanduser("~")
 OPS = os.path.dirname(os.path.abspath(__file__))
@@ -29,30 +29,43 @@ DEFAULTS = {
         "skip_labels": ["epic", "proposal", "prd", "no-agent"],
     },
     "issues": {"repos": [], "retry_repos": [], "no_retry": [], "paused": [], "checkouts": {}, "auto_approve_repos": []},
-    "merge": {"authors": []},
+    "merge": {"authors": [], "policies": {}},
     "approver": {"repos": [], "branch_prefixes": ["agent/issue-"], "min_pr": {}, "extra_prefixes": {}, "title_aliases": {}, "trigger": [], "busy": []},
     "health": {"url": "", "disk_percent": 88, "commands": []},
     "github_app": {"config_dir": "~/.config/yuta-github-app", "cache_dir": "~/.cache/yuta-github-app"},
 }
 
-def config_path():
+def config_path() -> str:
     explicit = os.environ.get("YUTA_CONFIG")
     if explicit:
         return os.path.expanduser(explicit)
     return os.path.join(os.environ.get("XDG_CONFIG_HOME", HOME + "/.config"), "yuta", "config.json")
 
-def _merge(base, extra):
+def _merge(base: dict,extra: dict) -> dict:
     out = dict(base)
     for k, v in extra.items():
         out[k] = _merge(base[k], v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
     return out
 
-def load():
+def load() -> dict:
     path = config_path()
     if not os.path.exists(path):
         return DEFAULTS
     with open(path) as f:
-        return _merge(DEFAULTS, json.load(f))
+        data = json.load(f)
+    if not isinstance(data, dict):
+        raise ValueError("expected a configuration object")
+    config = _merge(DEFAULTS, data)
+    for section, field in (("issues", "auto_approve_repos"), ("issues", "paused"), ("merge", "authors")):
+        if not isinstance(config[section], dict):
+            raise ValueError(f"expected a {section} configuration object")
+        values = config[section][field]
+        pattern = r"[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+" if section == "issues" else r"\S+"
+        if not isinstance(values, list) or any(
+            not isinstance(value, str) or not re.fullmatch(pattern, value) for value in values
+        ):
+            raise ValueError(f"invalid {section}.{field} list")
+    return config
 
 CONFIG_ERROR = None
 try:
@@ -61,10 +74,10 @@ except ValueError as err:
     CONFIG_ERROR = str(err)
     CFG = DEFAULTS
 
-def expand(p):
+def expand(p: str) -> str:
     return os.path.expanduser(os.path.expandvars(p))
 
-def get(dotted, default=None):
+def get(dotted: str,default: object=None) -> object:
     node = CFG
     for part in dotted.split("."):
         if not isinstance(node, dict) or part not in node:
@@ -72,25 +85,25 @@ def get(dotted, default=None):
         node = node[part]
     return node
 
-def owner():
+def owner() -> str:
     return CFG["owner"]
 
-def state_path(name):
+def state_path(name: str) -> str:
     d = expand(CFG["state_dir"])
     os.makedirs(d, exist_ok=True)
     return os.path.join(d, name)
 
-def checkout(repo):
+def checkout(repo: str) -> str:
     return os.path.join(expand(CFG["repos_dir"]), CFG["issues"]["checkouts"].get(repo, repo))
 
-def paseo_bin():
+def paseo_bin() -> str:
     return CFG["paseo"]["bin"] and expand(CFG["paseo"]["bin"]) or shutil.which("paseo") or HOME + "/.npm-global/bin/paseo"
 
-def paseo_password():
+def paseo_password() -> str:
     path = expand(CFG["paseo"]["password_file"])
     return open(path).read().strip() if os.path.exists(path) else ""
 
-def paseo_env():
+def paseo_env() -> dict[str,str]:
     env = dict(os.environ)
     password = paseo_password()
     if password:
@@ -98,10 +111,10 @@ def paseo_env():
     env["PATH"] = os.path.dirname(paseo_bin()) + ":" + env.get("PATH", "")
     return env
 
-def paseo_home():
+def paseo_home() -> str:
     return expand(CFG["paseo"]["home"])
 
-def ops_path(*parts):
+def ops_path(*parts: str) -> str:
     return os.path.join(OPS, *parts)
 
 def yuta(*args: str) -> list[str]:
@@ -117,14 +130,3 @@ def review_step(repo: str) -> str:
 
 def revision_prefix(repo: str, number: str) -> str:
     return f"{repo.casefold()}#changes-{number}-"
-
-
-def ci_state(rollup: list[dict[str, str]] | None) -> str:
-    if rollup is None:
-        return "pending"
-    states = {(c.get("conclusion") or c.get("state") or c.get("status") or "").upper() for c in rollup}
-    if states & {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}:
-        return "failing"
-    if states - {"SUCCESS", "NEUTRAL", "SKIPPED"}:
-        return "pending"
-    return "green"

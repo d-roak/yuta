@@ -12,6 +12,7 @@ from typing import TypedDict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
+from policy import Decision, Snapshot, approved, ci_state, decide, policy_for
 
 parser = argparse.ArgumentParser(prog="yuta merge")
 parser.add_argument("repo")
@@ -34,7 +35,14 @@ automatic = repo.casefold() in {
 }
 
 
+try:
+    policy = policy_for(repo, L.CFG["merge"]["policies"]) if automatic else None
+except ValueError as error:
+    sys.exit(f"NOT MERGED: {error}")
+
+
 class PullRequest(TypedDict):
+    reviewDecision: str | None
     state: str
     baseRefName: str
     headRefOid: str
@@ -90,10 +98,10 @@ def gh(*a: str) -> subprocess.CompletedProcess[str]:
             env=ENV,
         )
     except subprocess.TimeoutExpired:
-        if args.queued_head and a[:2] == ("pr", "view"):
+        if args.queued_head and (a[:2] == ("pr", "view") or a[0] == "api"):
             sys.exit(L.MERGE_PENDING)
         sys.exit("NOT MERGED: GitHub operation timed out. Check the PR state.")
-    if p.returncode and args.queued_head and a[:2] == ("pr", "view"):
+    if p.returncode and args.queued_head and (a[:2] == ("pr", "view") or a[0] == "api"):
         print("GitHub PR read failed. Retry on the next queue run.", file=sys.stderr)
         sys.exit(L.MERGE_PENDING)
     if p.returncode:
@@ -114,11 +122,9 @@ def view() -> PullRequest:
             "-R",
             repo,
             "--json",
-            "state,isDraft,baseRefName,headRefOid,statusCheckRollup,url,mergeable,mergeStateStatus,isCrossRepository,author,labels",
+            "state,isDraft,reviewDecision,baseRefName,headRefOid,statusCheckRollup,url,mergeable,mergeStateStatus,isCrossRepository,author,labels",
         ).stdout
     )
-    if args.queued_head is not None and args.queued_head != d["headRefOid"]:
-        sys.exit("NOT MERGED: the queued head changed. Review the new commit.")
     if d["state"] != "OPEN":
         sys.exit("NOT MERGED: PR is {}".format(d["state"]))
     if (
@@ -132,8 +138,7 @@ def view() -> PullRequest:
         )
     if d["baseRefName"] != "main":
         sys.exit("NOT MERGED: base is {}, not main".format(d["baseRefName"]))
-    if any(label["name"] == "hold" for label in d["labels"]):
-        sys.exit("NOT MERGED: PR is on hold")
+
     if automatic:
         if repo.casefold() in {name.casefold() for name in L.CFG["issues"]["paused"]}:
             sys.exit("NOT MERGED: repository is paused")
@@ -144,13 +149,6 @@ def view() -> PullRequest:
                     sys.exit(
                         "NOT MERGED: changes requested on this head. Review the revised PR."
                     )
-    if (automatic or args.reviewed is not None) and args.reviewed != d["headRefOid"]:
-        sys.exit(
-            f"REVIEW REQUIRED for {repo} #{pr} at {d['headRefOid']}. "
-            f"Follow {L.ROOT}/skills/review/SKILL.md as independent approver. "
-            "Pass --reviewed <full reviewed SHA> only after both checks pass. "
-            "If blocked, run yuta changes <repo> <pr> <head> '<file:line and required fix>'."
-        )
     return d
 
 
@@ -169,6 +167,7 @@ def queue(d: PullRequest) -> None:
             "pr": pr,
             "head": d["headRefOid"],
             "reviewed": args.reviewed,
+            "automatic": automatic,
             "at": int(time.time()),
         }
         with open(QUEUE + ".tmp", "w") as stream:
@@ -179,25 +178,60 @@ def queue(d: PullRequest) -> None:
 
 
 d = view()
-if d["mergeable"] == "CONFLICTING" or d["mergeStateStatus"] == "DIRTY":
+head = d["headRefOid"]
+current = all(
+    expected is None or expected == head
+    for expected in (args.queued_head, args.reviewed)
+)
+held = any(label["name"] == "hold" for label in d["labels"])
+ci = ci_state(d["statusCheckRollup"], policy.checks if policy else frozenset())
+review_ok = d["reviewDecision"] in (None, "", "APPROVED")
+if policy and current and not held and ci != "failing":
+    if args.reviewed != head:
+        sys.exit(f"REVIEW REQUIRED: pass --reviewed {head} after independent approval")
+    pages = json.loads(
+        gh(
+            "api",
+            f"repos/{repo}/pulls/{pr}/reviews?per_page=100",
+            "--paginate",
+            "--slurp",
+        ).stdout
+    )
+    review_ok = review_ok and approved(
+        pages, policy, (d["author"] or {})["login"], head
+    )
+snapshot = Snapshot(
+    current=current,
+    held=held,
+    approved_head=review_ok,
+    draft=d["isDraft"],
+    mergeable=d["mergeable"],
+    status=d["mergeStateStatus"],
+    ci=ci,
+)
+decision = decide(**snapshot)
+with open(L.state_path("review-events.jsonl"), "a", encoding="utf-8") as stream:
+    stream.write(
+        json.dumps({"input": snapshot, "head": head, "decision": decision.value}) + "\n"
+    )
+if decision == Decision.BLOCK:
+    sys.exit(
+        f"NOT MERGED: head current={current}, hold={held}, approval={review_ok}, CI={ci}"
+    )
+if decision == Decision.CONFLICT:
     print("CONFLICTS: resolve on the PR branch, verify, and request fresh review.")
     sys.exit(3)
-if d["isDraft"]:
+if decision == Decision.READY:
     if args.queued_head:
         sys.exit("NOT MERGED: PR returned to draft")
     gh("pr", "ready", pr, "-R", repo)
     queue(d)
-if d["mergeStateStatus"] == "BEHIND":
+if decision == Decision.UPDATE:
     gh("pr", "update-branch", pr, "-R", repo)
     sys.exit("NOT MERGED: branch updated against main. Review the new head.")
-ci = L.ci_state(d["statusCheckRollup"])
-if ci == "failing":
-    sys.exit("NOT MERGED: failing checks")
-if (
-    ci == "pending"
-    or d["mergeable"] != "MERGEABLE"
-    or d["mergeStateStatus"] not in ("CLEAN", "HAS_HOOKS")
-):
+if decision == Decision.WAIT:
     queue(d)
-gh("pr", "merge", pr, "-R", repo, "--squash", "--match-head-commit", d["headRefOid"])
+if decision != Decision.MERGE:
+    sys.exit("NOT MERGED: unexpected state")
+gh("pr", "merge", pr, "-R", repo, "--squash", "--match-head-commit", head)
 print(f"MERGED {d['url']}")

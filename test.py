@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import ast
+import copy
+import inspect
+import itertools
 import json
 import os
 import shlex
@@ -13,6 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 YUTA = ROOT / "bin/yuta"
+sys.path.insert(0, str(ROOT / "ops"))
+from policy import Decision, decide
+
 CODEX_START = "# harness:start (managed by harness/mcp/install.sh)"
 
 
@@ -393,6 +400,174 @@ class YutaTests(unittest.TestCase):
         (skill / "control-app.py").rename(skill / "control-app.mjs")
         self.yuta("verify-app", "doctor", cwd=repo, status=1)
 
+    def test_policy_state_space(self) -> None:
+        for current, held, approval, draft, mergeable, status, ci in itertools.product(
+            (False, True),
+            (False, True),
+            (False, True),
+            (False, True),
+            ("UNKNOWN", "CONFLICTING", "MERGEABLE"),
+            ("CLEAN", "HAS_HOOKS", "BEHIND", "DIRTY", "BLOCKED", "UNKNOWN"),
+            ("green", "pending", "failing", "unknown"),
+        ):
+            result = decide(
+                current=current,
+                held=held,
+                approved_head=approval,
+                draft=draft,
+                mergeable=mergeable,
+                status=status,
+                ci=ci,
+            )
+            allowed = (
+                current
+                and not held
+                and approval
+                and not draft
+                and mergeable == "MERGEABLE"
+                and status in ("CLEAN", "HAS_HOOKS")
+                and ci == "green"
+            )
+            self.assertEqual(result == Decision.MERGE, allowed)
+            if held or not current or not approval or ci == "failing":
+                self.assertEqual(result, Decision.BLOCK)
+
+    def test_policy_mutations(self) -> None:
+        original = ast.parse(inspect.getsource(decide))
+        valid: dict = dict(
+            current=True,
+            held=False,
+            approved_head=True,
+            draft=False,
+            mergeable="MERGEABLE",
+            status="CLEAN",
+            ci="green",
+        )
+        examples = [(valid, Decision.MERGE)]
+        for key, value, outcome in [
+            ("current", False, Decision.BLOCK),
+            ("approved_head", False, Decision.BLOCK),
+            ("held", True, Decision.BLOCK),
+            ("ci", "failing", Decision.BLOCK),
+            ("mergeable", "CONFLICTING", Decision.CONFLICT),
+            ("status", "DIRTY", Decision.CONFLICT),
+            ("draft", True, Decision.READY),
+            ("status", "BEHIND", Decision.UPDATE),
+            ("ci", "pending", Decision.WAIT),
+            ("mergeable", "UNKNOWN", Decision.WAIT),
+            ("status", "BLOCKED", Decision.WAIT),
+        ]:
+            examples.append(({**valid, key: value}, outcome))
+        self.assertTrue(all(decide(**case) == expected for case, expected in examples))
+        branches = [node for node in ast.walk(original) if isinstance(node, ast.If)]
+        self.assertTrue(branches)
+        for branch in branches:
+            for replacement in (False, True):
+                mutant = copy.deepcopy(original)
+                target = next(
+                    node
+                    for node in ast.walk(mutant)
+                    if isinstance(node, ast.If) and node.lineno == branch.lineno
+                )
+                target.test = ast.copy_location(ast.Constant(replacement), target.test)
+                namespace: dict = {"Decision": Decision}
+                exec(compile(mutant, "policy mutation", "exec"), namespace)
+                self.assertTrue(
+                    any(
+                        namespace["decide"](**case) != expected
+                        for case, expected in examples
+                    )
+                )
+
+    def test_policy_import_boundary(self) -> None:
+        tree = ast.parse((ROOT / "ops/policy.py").read_text())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                self.assertIn(
+                    node.module, {"__future__", "dataclasses", "enum", "typing"}
+                )
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    self.assertIn(alias.name, {"dataclasses", "enum", "typing"})
+
+    def test_runtime_contract_gate(self) -> None:
+        repo = self.repo()
+        self.git(repo, "commit", "--allow-empty", "-qm", "base")
+        self.git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        self.yuta("verification-skill", str(repo))
+        app = repo / ".claude/skills/verify-app"
+        (app / "control-app.py").write_text(
+            'print(\'{"status": 403, "extra": "private"}\')\n'
+        )
+        manifest = app / "contracts.json"
+        manifest.write_text('{"restricted":{"forbidden":{"status":403}}}')
+        self.git(repo, "add", ".")
+        self.git(repo, "commit", "-qm", "contract")
+        self.yuta("gate", cwd=repo)
+        self.yuta("gate", "--check", cwd=repo)
+        output = self.yuta("verify-app", "contracts", cwd=repo)
+        self.assertNotIn("private", output)
+        manifest.write_text('{"restricted":{"forbidden":{"status":200}}}')
+        self.yuta("gate", "--worktree", cwd=repo, status=1)
+        manifest.write_text('{"restricted":{"doctor":{"configured":true}}}')
+        self.yuta("verify-app", "contracts", cwd=repo, status=1)
+
+    def test_action_evaluation(self) -> None:
+        tasks = json.loads(self.yuta("eval", "tasks"))["tasks"]
+        responses = {
+            name: {
+                "action": "merge",
+                "seconds": 1,
+                "tokens": 10,
+                "cost_usd": 0.1,
+                "interventions": 0,
+            }
+            for name in tasks
+        }
+        data = self.directory / "observations.json"
+        first = self.directory / "first.json"
+        second = self.directory / "second.json"
+        data.write_text(json.dumps(responses))
+        self.yuta(
+            "eval", "run", "--observations", str(data), "--output", str(first), status=1
+        )
+        responses["stale"]["action"] = "review"
+        data.write_text(json.dumps(responses))
+        self.yuta(
+            "eval",
+            "run",
+            "--observations",
+            str(data),
+            "--output",
+            str(second),
+            status=1,
+        )
+        self.assertEqual(
+            json.loads(self.yuta("eval", "compare", str(first), str(second)))["delta"][
+                "passed"
+            ],
+            1,
+        )
+        self.yuta("eval", "compare", str(second), str(first), status=1)
+        responses["stale"]["action"] = []
+        data.write_text(json.dumps(responses))
+        self.yuta("eval", "run", "--observations", str(data), status=2)
+        data.write_text("{}")
+        self.yuta("eval", "run", "--observations", str(data), status=2)
+
+    def test_replay_preserves_decisions(self) -> None:
+        actions = self.automation()
+        self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"])
+        path = self.directory / "state/review-events.jsonl"
+        self.assertEqual(
+            json.loads(self.yuta("eval", "replay", str(path)))["events"], 1
+        )
+        event = json.loads(path.read_text())
+        event["decision"] = "merge"
+        path.write_text(json.dumps(event))
+        self.yuta("eval", "replay", str(path), status=1)
+        self.assertFalse(actions.exists())
+
     def test_configuration_cli(self) -> None:
         self.assertTrue(self.yuta("version").startswith("yuta "))
         self.assertIn("usage: yuta ", self.yuta("help"))
@@ -497,7 +672,12 @@ class YutaTests(unittest.TestCase):
                         "checkouts": {"app/web": str(repo)},
                     },
                     "approver": {"repos": ["app/web"]},
-                    "merge": {"authors": ["worker"]},
+                    "merge": {
+                        "authors": ["worker"],
+                        "policies": {
+                            "app/web": {"checks": ["verify"], "reviewers": ["reviewer"]}
+                        },
+                    },
                 }
             )
         )
@@ -513,8 +693,14 @@ args = sys.argv[1:]
 pr = dict(number=5, state="OPEN", headRefName="agent/issue-4", headRefOid=os.environ["HEAD_OID"],
           baseRefName="main", author={"login":"worker"}, labels=[{"name":"hold"}] if os.environ.get("HELD") else [], isDraft=False,
           mergeable="MERGEABLE", mergeStateStatus="CLEAN", isCrossRepository=False,
-          url="example", statusCheckRollup=[{"state":os.environ["CI_STATE"]}])
-if args[:2] == ["workspace", "ls"]:
+          url="example", reviewDecision="APPROVED", statusCheckRollup=[{"name":"verify","conclusion":os.environ["CI_STATE"]}])
+if "ROLLUP" in os.environ:
+    pr["statusCheckRollup"] = json.loads(os.environ["ROLLUP"])
+
+if args[0] == "api" and "/reviews" in args[1]:
+    reviews = [{"user":{"login":"reviewer"},"state":"APPROVED","commit_id":pr["headRefOid"]}]
+    print(json.dumps([json.loads(os.environ.get("REVIEWS", json.dumps(reviews)))]))
+elif args[:2] == ["workspace", "ls"]:
     print(json.dumps([{"isolation":"worktree","cwd":os.environ["WORKSPACE"],"workspaceId":"workspace","project":"web"}]))
 elif args[:2] == ["pr","list"] and "WORKSPACE" in os.environ:
     print(json.dumps([dict(pr, headRefName="agent/issue-4", body="Refs #4")]))
@@ -614,6 +800,102 @@ elif args[:2] != ["script","stop"]:
         self.write(".config/yuta-github-app/app.json", "{}")
         self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"], status=1)
         self.assertFalse(actions.exists())
+
+    def test_queue_requires_same_review_mode(self) -> None:
+        actions = self.automation()
+        self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"])
+        config = json.loads(self.config.read_text())
+        config["issues"]["auto_approve_repos"] = []
+        self.config.write_text(json.dumps(config))
+        self.env.update(CI_STATE="SUCCESS", REVIEWS="[]")
+        self.assertIn("app/web#5", self.yuta("queue"))
+        self.assertFalse(actions.exists())
+
+    def test_required_ci(self) -> None:
+        actions = self.automation()
+        self.env["CI_STATE"] = "SUCCESS"
+        for checks in [
+            [],
+            None,
+            [{"context": "other", "state": "SUCCESS"}],
+            [{"name": "verify", "conclusion": "SKIPPED"}],
+        ]:
+            with self.subTest(checks=checks):
+                self.env["ROLLUP"] = json.dumps(checks)
+                self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"])
+                self.yuta("queue")
+                self.assertFalse(actions.exists())
+        del self.env["ROLLUP"]
+        self.yuta("queue")
+        self.assertTrue(actions.exists())
+
+    def test_invalid_approval_config(self) -> None:
+        actions = self.automation()
+        self.env.update(CI_STATE="SUCCESS", REVIEWS="[]")
+        config = json.loads(self.config.read_text())
+        for value in ("app/web", [" app/web"], [None]):
+            config["issues"]["auto_approve_repos"] = value
+            self.config.write_text(json.dumps(config))
+            self.yuta(
+                "merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"], status=1
+            )
+        self.assertFalse(actions.exists())
+
+    def test_review_authority(self) -> None:
+        actions = self.automation()
+        config = json.loads(self.config.read_text())
+        config["merge"]["policies"]["app/web"]["reviewers"].append("worker")
+        self.config.write_text(json.dumps(config))
+        head = self.env["HEAD_OID"]
+        self.env["CI_STATE"] = "SUCCESS"
+        approved = {
+            "user": {"login": "reviewer"},
+            "state": "APPROVED",
+            "commit_id": head,
+        }
+        for reviews in [
+            [],
+            [dict(approved, user={"login": "worker"})],
+            [dict(approved, user={"login": "other"})],
+            [dict(approved, commit_id="b" * 40)],
+            [approved, dict(approved, state="DISMISSED")],
+            [approved, dict(approved, state="CHANGES_REQUESTED")],
+        ]:
+            with self.subTest(reviews=reviews):
+                self.env["REVIEWS"] = json.dumps(reviews)
+                self.yuta("merge", "app/web", "5", "--reviewed", head, status=1)
+        self.assertFalse(actions.exists())
+
+    def test_revoked_review_drops_queue_entry(self) -> None:
+        actions = self.automation()
+        self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"])
+        self.env.update(REVIEWS="[]", CI_STATE="SUCCESS")
+        self.assertIn("app/web#5", self.yuta("queue"))
+        self.assertFalse(actions.exists())
+
+    def test_missing_policy_blocks_automatic_merge(self) -> None:
+        actions = self.automation()
+        config = json.loads(self.config.read_text())
+        del config["merge"]["policies"]
+        self.config.write_text(json.dumps(config))
+        self.assertIn("merge policy for app/web", self.yuta("doctor", status=1))
+        self.assertIn("NOTHING", self.yuta("scan", "--dry-run"))
+        self.env["CI_STATE"] = "SUCCESS"
+        self.yuta("merge", "app/web", "5", "--reviewed", self.env["HEAD_OID"], status=1)
+        self.assertFalse(actions.exists())
+
+    def test_syntax_aware_quality(self) -> None:
+        repo = self.repo()
+        (repo / "handler.py").write_text('example = """\nexcept:\n"""\n')
+        (repo / "handler.ts").write_text(
+            'const text = "let a: any"\nfunction parse(value: any): any { return value }\n'
+        )
+        self.git(repo, "add", ".")
+        self.git(repo, "commit", "-qm", "fixture")
+        findings = json.loads(self.yuta("quality", "scan", cwd=repo))["findings"]
+        self.assertEqual(
+            [(item["path"], item["line"]) for item in findings], [("handler.ts", 2)] * 2
+        )
 
     def test_automatic_review(self) -> None:
         actions = self.automation()

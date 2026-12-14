@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import fcntl, json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
@@ -5,26 +7,26 @@ import yuta_lib as L
 PASEO = L.paseo_bin()
 DRY = "--dry-run" in sys.argv
 
-def run(*cmd, cwd=None, check=True):
+def run(*cmd: str,cwd: str|None=None,check: bool=True) -> subprocess.CompletedProcess[str]:
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=L.paseo_env(), cwd=cwd)
     if check and p.returncode:
         raise RuntimeError("%s failed: %s" % (" ".join(cmd[:3]), p.stderr.strip()[:300]))
     return p
 
-def js(*cmd, cwd=None):
+def js(*cmd: str,cwd: str|None=None) -> list[dict]:
     return json.loads(run(*cmd, cwd=cwd).stdout)
 
-def git(cwd, *a, check=True):
+def git(cwd: str,*a: str,check: bool=True) -> subprocess.CompletedProcess[str]:
     return run("git", "-C", cwd, *a, check=check)
 
-def inactive(cwd, branch):
+def inactive(cwd: str,branch: str) -> tuple[dict|None,str]:
     prs = [p for p in js("gh", "pr", "list", "--state", "all", "--head", branch, "--limit", "20",
                          "--json", "number,state,headRefOid,isCrossRepository", cwd=cwd) if not p["isCrossRepository"]]
     if any(p["state"] == "OPEN" for p in prs):
         return None, "PR open"
     m = re.fullmatch(r"agent/issue-(\d+)(?:-r\d+)?", branch)
     closed = [p for p in prs if p["state"] == "CLOSED"]
-    if not closed and not (m and js("gh", "issue", "view", m[1], "--json", "state", cwd=cwd)["state"] == "CLOSED"):
+    if not closed and not (m and json.loads(run("gh", "issue", "view", m[1], "--json", "state", cwd=cwd).stdout)["state"] == "CLOSED"):
         return None, "still active (no merged or closed PR, issue open)"
     if git(cwd, "status", "--porcelain").stdout.strip():
         return None, "unfinished: has uncommitted changes"
@@ -32,10 +34,12 @@ def inactive(cwd, branch):
         if git(cwd, "merge-base", "--is-ancestor", "HEAD", ref, check=False).returncode == 0:
             if closed:
                 return {"headRefName": ""}, "PR #%d closed unmerged" % closed[0]["number"]
+            if not m:
+                return None, "unknown branch"
             return {"headRefName": ""}, "issue #%s closed, no commits of its own" % m[1]
     return None, "unfinished: has commits that exist only here"
 
-def examine(w, agents, merged):
+def examine(w: dict,agents: list[dict],merged: dict[str,list[dict]]) -> tuple[dict|None,str]:
     cwd = w["cwd"]
     if any(a.get("workspaceId") == w["workspaceId"] and str(a.get("status")).lower() not in ("idle", "error", "closed")
            for a in agents):
@@ -57,12 +61,12 @@ def examine(w, agents, merged):
             return p, "PR #%d merged" % p["number"]
     return None, "has commits that are not in the merged PR"
 
-def main():
+def main() -> None:
     lock = open(L.state_path("issue-reap.lock"), "w")
     fcntl.flock(lock, fcntl.LOCK_EX)
     spaces = [w for w in js(PASEO, "workspace", "ls", "--json")
               if w.get("isolation") == "worktree" and w["cwd"].startswith(L.paseo_home() + "/worktrees/") and os.path.isdir(w["cwd"])]
-    merged = {}
+    merged: dict[str,list[dict]] = {}
     for w in spaces:
         try:
             pr, why = examine(w, js(PASEO, "ls", "--json"), merged)

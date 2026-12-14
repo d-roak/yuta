@@ -51,6 +51,18 @@ Install the tools required for your work and run `yuta doctor` to check which co
 2. Pick a CI template from `templates/github/` into `.github/workflows/ci.yml`.
 3. Make sure the gate passes on a clean checkout before the first agent session.
 
+## Check Yuta changes
+
+Install uv for the pinned Ruff and mypy checks in `.agents/gate`. JavaScript and TypeScript analysis needs Node and either a local TypeScript package or a `tsc` executable from the TypeScript package on PATH. The CI job uses TypeScript 5.9.3. Run `yuta gate --worktree` before committing.
+
+## Configure automatic review
+
+For each repository in `issues.auto_approve_repos`, set `merge.policies[owner/repo]` in your local config. See `config/yuta.example.json`. List exact GitHub check names in `checks` and independent GitHub logins in `reviewers`. Include the repository in `approver.repos` and configure its trigger for unattended scans. Run `yuta doctor` and `yuta scan --dry-run` before enabling the schedule.
+
+Give the reviewer a GitHub identity separate from the PR author. Keep reviewer credentials out of worker sessions. Require the same checks and fresh approvals in GitHub branch protection to cover other merge paths and changes between the final read and merge. Yuta checks names locally. Configure trusted check sources on GitHub.
+
+The approver records approval on the reviewed commit and runs `yuta merge owner/repo 123 --reviewed <full-sha>`. Missing or skipped required checks leave the PR pending. The queue rechecks the head, reviews and checks before merging. Review queued PRs again after upgrading from a version that did not record approval mode. Replay recorded decisions offline with `yuta eval replay ~/.local/state/yuta/review-events.jsonl` or use the configured state directory.
+
 ## First session
 
 The session-start hook prints your memory index. The agent reads `AGENTS.md`, then the language rule for whatever it touches first. From there:

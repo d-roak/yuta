@@ -26,7 +26,7 @@ Check authority under `rules/common/git.md`. Interactive requests and configured
 
 ## merge
 
-- In automatic repositories the designated approver follows the review skill and passes `--reviewed <full-head>` to `yuta merge`. Any head change requires fresh review.
+- In automatic repositories the designated approver records an independent GitHub approval for the exact commit under the review skill, then passes `--reviewed <full-head>` to `yuta merge`. Any head change requires fresh review.
 
 - For manual approval through `yuta merge`, pass the full SHA presented to the user with `--reviewed`. Stop on a changed head. Let the queue handle pending checks.
 

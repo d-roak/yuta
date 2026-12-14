@@ -26,7 +26,7 @@ async def copy(source: StreamReader, target: StreamWriter) -> None:
 async def forward(listen: int, target: int, bind: str) -> None:
     async def connect(reader: StreamReader, writer: StreamWriter) -> None:
         upstream = None
-        tasks = ()
+        tasks: tuple[asyncio.Task[None], ...] = ()
         try:
             remote, upstream = await asyncio.open_connection("localhost", target)
             tasks = (

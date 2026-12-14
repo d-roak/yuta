@@ -1,2 +1,5 @@
 #!/bin/sh
+set -eu
+uvx ruff@0.17.7 check --isolated --select E9,F,B006,B023 ops bin/yuta test.py templates/verification-skill
+MYPYPATH=ops uvx mypy@2.4.1 --cache-dir=/dev/null --explicit-package-bases --disallow-untyped-defs ops bin/yuta test.py templates/verification-skill/*.py
 exec bin/yuta test

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import fcntl, json, os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yuta_lib as L
@@ -19,29 +21,29 @@ HOME = os.path.expanduser("~")
 STATE = L.state_path("issue-agent.json")
 PASEO = L.paseo_bin()
 
-def run(*cmd, timeout=120):
+def run(*cmd: str, timeout: int=120) -> str:
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=L.paseo_env())
     if p.returncode:
         raise RuntimeError("%s failed: %s" % (" ".join(cmd[:3]), p.stderr.strip()[:300]))
     return p.stdout
 
-def js(*cmd):
+def js(*cmd: str) -> list[dict]:
     return json.loads(run(*cmd))
 
-def load():
+def load() -> dict[str,str]:
     return json.load(open(STATE)) if os.path.exists(STATE) else {}
 
-def save(state):
+def save(state: dict[str,str]) -> None:
     json.dump(state, open(STATE + ".tmp", "w"), indent=1)
     os.replace(STATE + ".tmp", STATE)
 
-def blocker(state, dry):
+def blocker(state: dict[str,str],dry: bool) -> str | None:
     busy = [a for a in js(PASEO, "ls", "--json") if str(a.get("status")).lower() not in ("idle", "error", "closed")]
     if len(busy) >= MAX_PARALLEL:
         return "%d agents already running: %s" % (len(busy), ", ".join("%s (%s)" % (a.get("name"), a.get("status")) for a in busy))
     free = next(int(l.split()[1]) // 1024 for l in open("/proc/meminfo") if l.startswith("MemAvailable")) if MIN_MEM_MB else 0
     if free < MIN_MEM_MB:
-        since = state.setdefault("mem_blocked_since", time.time())
+        since = float(state.setdefault("mem_blocked_since",str(time.time())))
         if not dry and time.time() - since >= PREVIEW_GRACE:
             for w in js(PASEO, "workspace", "ls", "--json"):
                 if os.path.isdir(w["cwd"]):
@@ -66,11 +68,13 @@ def blocker(state, dry):
         if key in windows and windows[key].get("remainingPct", 0) < floor:
             return "Codex %s quota at %s%% left (floor %s%%)" % (key, windows[key].get("remainingPct"), floor)
 
-def checkout_ready(repo):
+    return None
+
+def checkout_ready(repo: str) -> bool:
     path = L.checkout(repo)
     return subprocess.run(["git", "-C", path, "rev-parse", "--verify", "-q", "HEAD"], capture_output=True).returncode == 0
 
-def candidate(repo, state):
+def candidate(repo: str,state: dict[str,str]) -> tuple[int,str,str] | None:
     if repo in PAUSED:
         return None
     if not checkout_ready(repo):
@@ -165,8 +169,8 @@ def changes(args: list[str], state: dict[str, str]) -> None:
     repo, number, head, finding = args
     if not automatic(repo) or not re.fullmatch(r"[1-9][0-9]*", number) or not 1 <= len(finding.strip()) <= 4000:
         sys.exit("expected an active automatic repo, PR number and 1-4000 character finding")
-    pr = js("gh", "pr", "view", number, "-R", repo, "--json",
-            "headRefName,headRefOid,isCrossRepository,author,baseRefName,state,labels")
+    pr = json.loads(run("gh", "pr", "view", number, "-R", repo, "--json",
+            "headRefName,headRefOid,isCrossRepository,author,baseRefName,state,labels"))
     branch = pr["headRefName"]
     if (pr["state"] != "OPEN" or pr["isCrossRepository"] or pr["baseRefName"] != "main"
             or pr["author"]["login"] not in L.CFG["merge"]["authors"]
@@ -190,7 +194,7 @@ def changes(args: list[str], state: dict[str, str]) -> None:
     start_worker(repo, key, f"revision: {repo} #{number}", text, state)
 
 
-def main(args):
+def main(args: list[str]) -> None:
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     lock = open(STATE + ".lock", "w")
     fcntl.flock(lock, fcntl.LOCK_EX)
@@ -227,7 +231,7 @@ def main(args):
         if dry:
             print("would start %s#%d on %s" % (repo, n, branch))
             return
-        issue = js("gh", "issue", "view", str(n), "-R", repo, "--json", "number,title,body,labels,comments,url,author")
+        issue = json.loads(run("gh", "issue", "view", str(n), "-R", repo, "--json", "number,title,body,labels,comments,url,author"))
         if issue.pop("author")["login"] != TRUSTED:
             continue
         issue["comments"] = [c["body"] for c in issue["comments"] if c["author"]["login"] == TRUSTED]

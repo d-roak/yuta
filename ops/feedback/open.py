@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json, os, subprocess, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import yuta_lib as L
@@ -6,7 +8,7 @@ IP = L.CFG["paseo"]["public_host"]
 ws = os.path.realpath(sys.argv[1] if len(sys.argv) > 1 else ".")
 env = L.paseo_env()
 
-def sh(*cmd):
+def sh(*cmd: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(cmd, capture_output=True, text=True, timeout=90, env=env, cwd=ws)
 
 common = sh("git", "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
@@ -21,7 +23,7 @@ names = [n for n in ("preview", "feedback") if n in scripts]
 if "--stop" not in sys.argv and not os.path.isfile(ws + "/.feedback/index.html"):
     sys.exit("write .feedback/index.html first")
 
-def listing():
+def listing() -> dict[str,dict]:
     p = sh("paseo", "script", "ls", "--cwd", ws, "--json")
     if p.returncode:
         sys.exit("paseo script ls failed: " + p.stderr[:300])

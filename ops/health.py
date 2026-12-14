@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json, os, shutil, subprocess, sys, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -6,13 +8,13 @@ import yuta_lib as L
 alerts = {}
 CONF = L.CFG["health"]
 
-def run(*cmd, timeout=40):
+def run(*cmd: str, timeout: int=40) -> str:
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
     except Exception:
         return ""
 
-def docker_ps():
+def docker_ps() -> str:
     args = ["ps", "-a", "--filter", "status=restarting", "--filter", "status=exited", "--filter", "status=dead", "--format", "{{.Names}} {{.Status}}"]
     for prefix in (["docker"], ["sudo", "-n", "docker"]):
         try:

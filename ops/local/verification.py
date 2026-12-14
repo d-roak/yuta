@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -44,6 +46,51 @@ def create(args: list[str]) -> None:
     )
 
 
+def contracts(script: Path) -> None:
+    manifest = script.with_name("contracts.json")
+    if not manifest.is_file():
+        raise ValueError("configure contracts.json from contracts.example.json first")
+    suite = json.loads(manifest.read_text())
+    if not isinstance(suite, dict) or not suite:
+        raise ValueError("expected a nonempty map from feature names to checks")
+    for feature, checks in suite.items():
+        if (
+            not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", feature)
+            or not isinstance(checks, dict)
+            or not checks
+        ):
+            raise ValueError("expected a feature slug and at least one check")
+        for command, expected in checks.items():
+            if (
+                not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", command)
+                or command in ("doctor", "test", "contracts")
+                or not isinstance(expected, dict)
+                or not expected
+            ):
+                raise ValueError(f"invalid contract for {feature}")
+    evidence = []
+    for feature, checks in suite.items():
+        for command, expected in checks.items():
+            result = subprocess.run(
+                [sys.executable, "-I", str(script), command],
+                check=False,
+                capture_output=True,
+                timeout=30,
+            )
+            if result.returncode:
+                raise ValueError(f"{feature}/{command} exited {result.returncode}")
+            response = json.loads(result.stdout)
+            if not isinstance(response, dict) or any(
+                key not in response
+                or type(response[key]) is not type(value)
+                or response[key] != value
+                for key, value in expected.items()
+            ):
+                raise ValueError(f"{feature}/{command} failed its contract")
+            evidence.append({"feature": feature, "command": command, "passed": True})
+    print(json.dumps({"checks": evidence}))
+
+
 def run(args: list[str]) -> None:
     if not args or args[0] in ("-h", "--help"):
         print("usage: yuta verify-app <command> [args]")
@@ -60,6 +107,10 @@ def run(args: list[str]) -> None:
                 f"missing {script}. Run yuta verification-skill at the repository root."
             )
         os.chdir(root)
+        if args[0] == "contracts":
+            if len(args) != 1:
+                raise ValueError("usage: yuta verify-app contracts")
+            return contracts(script)
         if args[0] == "test":
             test = script.with_name("test_control_app.py")
             if not test.is_file():
@@ -68,7 +119,7 @@ def run(args: list[str]) -> None:
                 )
             os.execv(sys.executable, [sys.executable, "-E", "-s", str(test), *args[1:]])
         os.execv(sys.executable, [sys.executable, "-E", "-s", str(script), *args])
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         sys.exit(f"yuta verify-app: {exc}")
 
 

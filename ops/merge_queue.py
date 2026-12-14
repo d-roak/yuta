@@ -21,6 +21,8 @@ def log(line: str) -> None:
 
 
 def main() -> list[str]:
+    if L.CONFIG_ERROR:
+        sys.exit(L.CONFIG_ERROR)
     if not os.path.exists(QUEUE):
         return []
     notes = []
@@ -33,6 +35,12 @@ def main() -> list[str]:
             repo, pr = e["repo"], e["pr"]
             if time.time() - e["at"] > MAX_AGE:
                 notes.append(f"{key} expired after six hours. Review again.")
+                continue
+            automatic = repo.casefold() in {
+                name.casefold() for name in L.CFG["issues"]["auto_approve_repos"]
+            }
+            if e.get("automatic") is not automatic:
+                notes.append(f"{key} approval mode changed or unknown. Review again.")
                 continue
             verdict = ["--reviewed", e["reviewed"]] if e.get("reviewed") else []
             try:

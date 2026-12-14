@@ -15,6 +15,7 @@ BACKENDS = {
     "codex": ("codex", HOME + "/.codex/AGENTS.md"),
 }
 SCRIPTS = {
+    "eval": "local/evaluate.py",
     "quality": "local/quality.py", "install": "local/install.py", "gate": "local/gate.py", "hygiene": "local/hygiene.py",
     "memory": "local/memory.py", "hook": "local/hook.py",
     "dispatch": "dispatch.py", "fill": "fill.py", "launch": "launch.py", "reap": "reap.py", "close-fixed": "close_fixed.py",
@@ -39,6 +40,7 @@ local tools
   memory             facts that outlive a session
   verification-skill <repo>
   verify-app <command> [args]
+  eval tasks|run|report|compare|replay   evaluate local scenarios and compare results
   test               run Yuta's regression suite
   hook <event>       run an installed agent hook
 
@@ -62,7 +64,7 @@ repository automation (configure with `yuta config init`)
 """
 
 
-def version():
+def version() -> str:
     p = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
     return "yuta " + (p.stdout.strip() or "unknown")
 
@@ -75,9 +77,9 @@ def delegate(script: str, args: list[str]) -> None:
 def cmd_run(args: list[str]) -> None:
     backend = args[0] if args and args[0] in BACKENDS else (L.get("run.backend") or next((b for b, (exe, _) in BACKENDS.items() if shutil.which(exe)), None))
     rest = args[1:] if args and args[0] in BACKENDS else args
-    if backend and (not isinstance(backend, str) or backend not in BACKENDS):
+    if backend is not None and (not isinstance(backend, str) or backend not in BACKENDS):
         sys.exit(f"yuta run: unsupported run.backend {backend!r}; allowed: {', '.join(BACKENDS)}")
-    if not backend or not shutil.which(BACKENDS[backend][0]):
+    if not isinstance(backend, str) or not backend or not shutil.which(BACKENDS[backend][0]):
         sys.exit("yuta run: no agent tool found (install claude or codex)")
     exe, rules = BACKENDS[backend]
     try:
@@ -89,13 +91,14 @@ def cmd_run(args: list[str]) -> None:
     os.execvp(exe, [exe] + rest)
 
 
-def mark(ok, text, detail=""):
+def mark(ok: bool,text: str,detail: str="") -> bool:
     print("%s %s%s" % ("ok  " if ok else "FAIL", text, (" (%s)" % detail) if detail else ""))
     return ok
 
 
-def cmd_doctor(_):
+def cmd_doctor(_: list[str]) -> int:
     from local.install import rules_block
+    from policy import policy_for
 
     good = True
     print(version())
@@ -113,9 +116,16 @@ def cmd_doctor(_):
         good &= mark(r.returncode == 0, "gh authenticated")
     cfg = L.config_path()
     if L.CONFIG_ERROR:
-        good &= mark(False, "config is not valid JSON", L.CONFIG_ERROR)
+        good &= mark(False, "invalid config", L.CONFIG_ERROR)
     elif os.path.exists(cfg):
         mark(True, "config", cfg)
+        for repo in L.CFG["issues"]["auto_approve_repos"]:
+            try:
+                policy_for(repo, L.CFG["merge"]["policies"])
+            except ValueError as err:
+                good &= mark(False, f"merge policy for {repo}", str(err))
+            else:
+                mark(True, f"merge policy for {repo}")
     else:
         print("skip config (none at %s; `yuta config init` creates one, only repository automation needs it)" % cfg)
     installed = os.path.isfile(HOME + "/.local/bin/yuta")
@@ -134,7 +144,7 @@ def cmd_doctor(_):
     return 0 if good else 1
 
 
-def cmd_config(args):
+def cmd_config(args: list[str]) -> None:
     sub = args[0] if args else "show"
     path = L.config_path()
     if sub == "path":
@@ -151,7 +161,7 @@ def cmd_config(args):
         sys.exit("usage: yuta config [path|show|init]")
 
 
-def main(argv):
+def main(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(USAGE, end="")
         return 0
