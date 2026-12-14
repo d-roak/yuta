@@ -137,7 +137,8 @@ class YutaTests(unittest.TestCase):
         ):
             with self.subTest(args=args):
                 self.yuta("memory", *args, status=2)
-        self.yuta("memory", "list", "--repo", cwd=self.directory, status=2)
+        with tempfile.TemporaryDirectory(dir="/tmp") as outside:
+            self.yuta("memory", "list", "--repo", cwd=Path(outside), status=2)
 
     def test_doctor_detects_rule_drift(self) -> None:
         self.yuta("install", "--persona")
