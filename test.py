@@ -852,7 +852,7 @@ elif args[:2] in (["pr","merge"], ["issue","close"], ["workspace","archive"]) or
     with (Path.home() / "actions").open("a") as stream:
         print(json.dumps(args), file=stream)
 elif args[0] == "usage":
-    print(json.dumps([{"sourceId":"codex","report":{"status":"available","windows":[{"id":"weekly","remainingPct":95}]}}]))
+    print(os.environ.get("USAGE") or json.dumps([{"sourceId":"codex","report":{"status":"available","windows":[{"id":"weekly","remainingPct":95}]}}]))
 elif args[:2] == ["pr","list"] and os.environ.get("OPEN_MAINTENANCE"):
     print(json.dumps([dict(pr, headRefName="agent/maintain-20261210")]))
 elif args[0] == "ls" or args[1] == "list":
@@ -879,6 +879,38 @@ elif args[:2] != ["script","stop"]:
         self.assertEqual(
             json.loads(actions.read_text()), ["workspace", "archive", "workspace"]
         )
+
+    def quota(self, provider: str, usage: list[dict]) -> str:
+        config = json.loads(self.config.read_text())
+        config["agents"].update(
+            provider=provider, min_weekly_left=95, min_session_left=95
+        )
+        self.config.write_text(json.dumps(config))
+        self.env["USAGE"] = json.dumps(usage)
+        return self.yuta("dispatch", "--dry-run")
+
+    @staticmethod
+    def report(source: str, **left: int) -> dict:
+        windows = [{"id": k, "remainingPct": v} for k, v in left.items()]
+        return {"sourceId": source, "report": {"status": "available", "windows": windows}}
+
+    def test_dispatch_reads_quota_from_provider(self) -> None:
+        self.automation()
+        provider = "claude/claude-sonnet-5-5"
+        low = self.quota(provider, [self.report("claude", five_hour=98, weekly=77)])
+        self.assertIn("claude weekly quota at 77% left (floor 95%)", low)
+        low = self.quota(provider, [self.report("claude", five_hour=90, weekly=97)])
+        self.assertIn("claude five_hour quota at 90% left (floor 95%)", low)
+        at_floor = self.quota(provider, [self.report("claude", five_hour=95, weekly=95)])
+        self.assertNotIn("skip:", at_floor)
+        ready = self.quota(provider, [self.report("claude", five_hour=96, weekly=97)])
+        self.assertNotIn("skip:", ready)
+        wrong = self.quota(provider, [self.report("codex", weekly=100, five_hour=100)])
+        self.assertIn("claude weekly quota unknown", wrong)
+        codex = self.quota("codex/gpt-6.2-sol", [self.report("codex", weekly=77)])
+        self.assertIn("codex weekly quota at 77% left (floor 95%)", codex)
+        other = self.quota("codex/gpt-6.2-sol", [self.report("claude", weekly=100)])
+        self.assertIn("codex weekly quota unknown", other)
 
     def test_retry_scope(self) -> None:
         actions = self.automation()

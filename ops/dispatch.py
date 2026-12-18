@@ -15,6 +15,7 @@ MAX_OPEN_PRS = A["max_open_prs"]
 MAX_PARALLEL = A["max_parallel"]
 MIN_WEEKLY_LEFT = A["min_weekly_left"]
 MIN_SESSION_LEFT = A["min_session_left"]
+QUOTA_SOURCE = A["provider"].split("/")[0]
 MIN_MEM_MB, MIN_DISK_GB = A["min_mem_mb"], A["min_disk_gb"]
 PREVIEW_GRACE = 3600 - 120
 SKIP_LABELS = set(A["skip_labels"])
@@ -61,13 +62,13 @@ def blocker(state: dict[str,str],dry: bool) -> str | None:
     if shutil.disk_usage(HOME).free < MIN_DISK_GB * 1e9:
         return "under %d GB disk free" % MIN_DISK_GB
     reports = js(PASEO, "usage", "--refresh", "--json")
-    windows = {w["id"]: w for r in reports if r.get("sourceId") == "codex" and r["report"].get("status") == "available"
+    windows = {w["id"]: w for r in reports if r.get("sourceId") == QUOTA_SOURCE and r["report"].get("status") == "available"
                for w in r["report"].get("windows", [])}
     if "weekly" not in windows:
-        return "Codex weekly quota unknown"
+        return "%s weekly quota unknown" % QUOTA_SOURCE
     for key, floor in (("weekly", MIN_WEEKLY_LEFT), ("five_hour", MIN_SESSION_LEFT)):
         if key in windows and windows[key].get("remainingPct", 0) < floor:
-            return "Codex %s quota at %s%% left (floor %s%%)" % (key, windows[key].get("remainingPct"), floor)
+            return "%s %s quota at %s%% left (floor %s%%)" % (QUOTA_SOURCE, key, windows[key].get("remainingPct"), floor)
 
     return None
 
