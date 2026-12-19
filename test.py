@@ -855,7 +855,9 @@ elif args[0] == "usage":
     print(os.environ.get("USAGE") or json.dumps([{"sourceId":"codex","report":{"status":"available","windows":[{"id":"weekly","remainingPct":95}]}}]))
 elif args[:2] == ["pr","list"] and os.environ.get("OPEN_MAINTENANCE"):
     print(json.dumps([dict(pr, headRefName="agent/maintain-20261210")]))
-elif args[0] == "ls" or args[1] == "list":
+elif args[0] == "ls":
+    print(os.environ.get("AGENTS", "[]"))
+elif args[1] == "list":
     print("[]")
 elif args[:2] == ["repo","view"]:
     print("app")
@@ -1158,6 +1160,76 @@ elif args[:2] != ["script","stop"]:
         self.env["CI_STATE"] = "SUCCESS"
         self.yuta("merge", "APP/WEB", "5", "--reviewed", head, status=1)
         self.assertEqual(len(actions.read_text().splitlines()), 1)
+
+    def agents(self, *agents: tuple[str, str]) -> None:
+        self.env["AGENTS"] = json.dumps(
+            [{"name": name, "status": status} for name, status in agents]
+        )
+
+    def test_revision_has_its_own_slot(self) -> None:
+        actions = self.automation()
+        head = self.env["HEAD_OID"]
+        config = json.loads(self.config.read_text())
+        config["agents"]["max_parallel"] = 1
+        self.config.write_text(json.dumps(config))
+        self.agents(("issues: web #9", "running"))
+        self.assertIn("1 agents already running", self.yuta("dispatch", "--dry-run"))
+        self.yuta("maintain", "--dry-run")
+        self.assertFalse(actions.exists())
+        self.yuta("changes", "app/web", "5", head, "duplicate state")
+        self.assertIn("revision: app/web #5", json.loads(actions.read_text()))
+
+    def test_running_revision_blocks_only_revisions(self) -> None:
+        actions = self.automation()
+        head = self.env["HEAD_OID"]
+        config = json.loads(self.config.read_text())
+        config["agents"]["max_parallel"] = 1
+        self.config.write_text(json.dumps(config))
+        self.agents(("revision: app/web #7", "running"))
+        result = subprocess.run(
+            [sys.executable, str(YUTA), "changes", "app/web", "5", head, "again"],
+            env=self.env,
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(actions.exists())
+        self.assertIn(
+            "1 revision agent already running: revision: app/web #7", result.stderr
+        )
+        out = self.yuta("dispatch", "--dry-run")
+        self.assertIn("would start", out)
+        self.assertNotIn("skip:", out)
+
+    def test_inactive_agents_hold_no_slot(self) -> None:
+        actions = self.automation()
+        head = self.env["HEAD_OID"]
+        config = json.loads(self.config.read_text())
+        config["agents"]["max_parallel"] = 1
+        self.config.write_text(json.dumps(config))
+        self.agents(
+            ("issues: web #1", "idle"),
+            ("maintenance: app/web", "error"),
+            ("revision: app/web #7", "closed"),
+        )
+        out = self.yuta("dispatch", "--dry-run")
+        self.assertIn("would start", out)
+        self.assertNotIn("skip:", out)
+        self.yuta("changes", "app/web", "5", head, "duplicate state")
+        self.assertIn("revision: app/web #5", json.loads(actions.read_text()))
+
+    def test_fill_counts_developers_only(self) -> None:
+        actions = self.automation()
+        config = json.loads(self.config.read_text())
+        config["agents"]["max_parallel"] = 1
+        config["issues"]["repos"] = []
+        self.config.write_text(json.dumps(config))
+        self.agents(("revision: app/web #7", "running"))
+        self.assertIn("skip: no eligible work", self.yuta("fill"))
+        self.agents(("issues: web #9", "running"), ("revision: app/web #7", "running"))
+        self.assertNotIn("skip", self.yuta("fill"))
+        self.assertFalse(actions.exists())
 
     def test_revision_budget(self) -> None:
         actions = self.automation()

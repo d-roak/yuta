@@ -9,7 +9,7 @@ for _ in range(target):
     listing = subprocess.run([L.paseo_bin(), "ls", "-g", "--json"], capture_output=True, text=True, env=L.paseo_env())
     if listing.returncode:
         break
-    running = sum(str(a.get("status")).lower() not in ("idle", "error", "closed") for a in json.loads(listing.stdout or "[]"))
+    running = len(L.running_agents(json.loads(listing.stdout or "[]"))[0])
     if running >= target:
         break
     out = subprocess.run(L.yuta("dispatch"), capture_output=True, text=True)

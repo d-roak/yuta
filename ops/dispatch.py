@@ -39,10 +39,13 @@ def save(state: dict[str,str]) -> None:
     json.dump(state, open(STATE + ".tmp", "w"), indent=1)
     os.replace(STATE + ".tmp", STATE)
 
-def blocker(state: dict[str,str],dry: bool) -> str | None:
-    busy = [a for a in js(PASEO, "ls", "--json") if str(a.get("status")).lower() not in ("idle", "error", "closed")]
-    if len(busy) >= MAX_PARALLEL:
-        return "%d agents already running: %s" % (len(busy), ", ".join("%s (%s)" % (a.get("name"), a.get("status")) for a in busy))
+def blocker(state: dict[str,str],dry: bool,revision: bool=False) -> str | None:
+    developers, revisions = L.running_agents(js(PASEO, "ls", "--json"))
+    if revision:
+        if len(revisions) >= min(1, MAX_PARALLEL):
+            return "%d revision agent already running: %s" % (len(revisions), ", ".join("%s (%s)" % (a.get("name"), a.get("status")) for a in revisions))
+    elif len(developers) >= MAX_PARALLEL:
+        return "%d agents already running: %s" % (len(developers), ", ".join("%s (%s)" % (a.get("name"), a.get("status")) for a in developers))
     free = next(int(l.split()[1]) // 1024 for l in open("/proc/meminfo") if l.startswith("MemAvailable")) if MIN_MEM_MB else 0
     if free < MIN_MEM_MB:
         since = float(state.setdefault("mem_blocked_since",str(time.time())))
@@ -209,7 +212,7 @@ def main(args: list[str]) -> None:
     if args[:1] != ["--changes"] and args not in ([], ["--dry-run"], ["--maintain"], ["--maintain", "--dry-run"]):
         sys.exit("unexpected dispatch arguments")
     dry = "--dry-run" in args and args[:1] != ["--changes"]
-    why = blocker(state, dry)
+    why = blocker(state, dry, args[:1] == ["--changes"])
     if why:
         if args[:1] == ["--changes"]:
             sys.exit("revision not started: " + why)
