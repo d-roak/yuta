@@ -188,8 +188,6 @@ def changes(args: list[str], state: dict[str, str]) -> None:
     if key in state:
         print("already requested", key)
         return
-    if sum(k.startswith(prefix) for k in state) >= 2:
-        sys.exit("two revision rounds exhausted, escalate to owner")
     text = (f"Revise {repo} PR #{number}. Fetch origin and check out origin/{branch} detached. "
             f"Stop if HEAD differs from {head}. Read AGENTS.md and {L.OPS}/prompts/feedback.md. "
             f"Address only this review finding, apply {L.ROOT}/skills/simplify/SKILL.md, prove behavior, "

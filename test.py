@@ -1231,20 +1231,31 @@ elif args[:2] != ["script","stop"]:
         self.assertNotIn("skip", self.yuta("fill"))
         self.assertFalse(actions.exists())
 
-    def test_revision_budget(self) -> None:
+    def test_revision_has_no_round_cap(self) -> None:
         actions = self.automation()
-        for char, status in (("a", 0), ("a", 0), ("b", 0), ("c", 1)):
+        for char in "abc":
             self.env["HEAD_OID"] = char * 40
-            self.yuta(
-                "changes",
-                "app/web",
-                "5",
-                char * 40,
-                "app.py:5 duplicate state",
-                status=status,
-            )
-        self.yuta("changes", "app/web", "5", "d" * 40, "stale", status=1)
-        self.assertEqual(len(actions.read_text().splitlines()), 2)
+            out = self.yuta("changes", "app/web", "5", char * 40, "app.py:5 duplicate state")
+            self.assertNotIn("already requested", out)
+        self.assertEqual(len(actions.read_text().splitlines()), 3)
+        self.env["HEAD_OID"] = "d" * 40
+        self.yuta("changes", "app/web", "5", "d" * 40, "app.py:6 next")
+        self.assertEqual(len(actions.read_text().splitlines()), 4)
+
+    def test_revision_dedupes_same_head(self) -> None:
+        actions = self.automation()
+        self.yuta("changes", "app/web", "5", self.env["HEAD_OID"], "first")
+        out = self.yuta("changes", "app/web", "5", self.env["HEAD_OID"], "again")
+        self.assertIn("already requested", out)
+        self.assertEqual(len(actions.read_text().splitlines()), 1)
+
+    def test_revision_gates_still_block(self) -> None:
+        actions = self.automation()
+        self.env["HEAD_OID"] = "a" * 40
+        self.yuta("changes", "app/web", "5", "b" * 40, "stale", status=1)
+        self.yuta("changes", "app/web", "5", "a" * 40, " ", status=1)
+        self.yuta("changes", "app/web", "x", "a" * 40, "bad number", status=1)
+        self.assertFalse(actions.exists())
 
     def test_forward(self) -> None:
         self.yuta("forward", "65536", "80", status=2)
