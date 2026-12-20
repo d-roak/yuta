@@ -130,5 +130,10 @@ def review_step(repo: str) -> str:
     return f"Follow {OPS}/prompts/feedback.md for manual review. Wait for explicit user approval before merging."
 
 
+def running_agents(agents: list[dict]) -> tuple[list[dict], list[dict]]:
+    busy = [a for a in agents if str(a.get("status")).lower() not in ("idle", "error", "closed")]
+    revisions = [a for a in busy if str(a.get("name")).startswith("revision:")]
+    return [a for a in busy if a not in revisions], revisions
+
 def revision_prefix(repo: str, number: str) -> str:
     return f"{repo.casefold()}#changes-{number}-"
