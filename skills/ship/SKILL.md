@@ -28,6 +28,8 @@ Check authority under `rules/common/git.md`. Interactive requests and configured
 
 - In automatic repositories the designated approver records an independent GitHub approval for the exact commit under the review skill, then passes `--reviewed <full-head>` to `yuta merge`. Any head change requires fresh review.
 
+- For an interactive review queue, merge as the prompter with `gh pr merge --squash --match-head-commit <reviewed-sha>` under `workflows/review-queue.md`.
+
 - For manual approval through `yuta merge`, pass the full SHA presented to the user with `--reviewed`. Stop on a changed head. Let the queue handle pending checks.
 
 ## deploy

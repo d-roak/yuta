@@ -14,6 +14,7 @@ Use handoff for unfinished work and correct for recurring mistakes.
 | small localized bug | `debug` | focused regression |
 | substantive, cross-module, ambiguous, or architectural work | `plan` → `tdd` / `implement` → `review` → `verify` | full gate and relevant behavior checks |
 | money, auth, user-data handling, secrets, production infra | substantive path + `audit` | full gate and security checks |
+| PRs waiting on your review | [`review-queue`](../workflows/review-queue.md): `review` per PR, then approve, request changes or merge | posted review per head |
 | ship | `ship` within the assigned role or explicit request | only authorized actions |
 
 `/goal` authorizes planning, coding, review, testing, and verification without a conversational pause. Pause for missing access, ambiguity unsafe to assume, destructive or irreversible actions, production, credentials/access changes, external writes, or explicit git actions.
