@@ -5,6 +5,7 @@
 - For a clear local change, implement directly and run the smallest check that could catch a mistake. For a local bug, reproduce it first and verify the fix.
 - For cross-module changes, major features, redesigns, API or schema changes and meaningful uncertainty, plan independently verifiable steps. Inspect callers and existing implementations. Test uncertain assumptions with a small experiment. Implement, simplify the diff, review it and verify behavior.
 - For changes to money, authentication, user data, secrets or production infrastructure, use the substantive path and run `audit`. Apply this even to a one-line change. Documentation and tests that leave handling unchanged follow normal scope rules.
+- For a request to review PRs, run `workflows/review-queue.md` end to end. The request authorizes posting reviews, approving, merging and filing follow-up issues for that batch.
 
 `/goal` permits unattended work within the request. Resolve ordinary choices from the repository and state consequential assumptions. Pause only the affected work for missing access, unsafe ambiguity or actions outside the granted authority. Continue independent work.
 
