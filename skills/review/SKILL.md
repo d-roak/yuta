@@ -15,7 +15,7 @@ Read the full diff for the exact head and inspect adjacent implementations and c
 
 Block concrete regressions, duplicated rules, abandoned callers and unnecessary state when you can identify the simpler equivalent. Cite the location, impact and required fix. Treat style preferences as advisory. Ask whether copying this pattern would spread an error.
 
-For an assigned automatic review, group all blockers for this head into one request. Run `yuta changes <repo> <pr> <full-head> "<file:line and required fix>"`. Stop the merge. Review the new head from scratch. Use `correct` for recurring findings.
+For an assigned automatic review, group all blockers for this head into one request. Run `yuta changes <repo> <pr> <full-head> "<file:line and required fix>"`. Stop the merge. Review the new head from scratch. If `yuta changes` reports the revision rounds are done, the PR now carries `hold`. Stop; the owner takes over. Use `correct` for recurring findings.
 
 For an automatic PR, the assigned independent approver must record a GitHub approval against the full commit SHA using a configured reviewer identity distinct from the author. After both passes, use `yuta merge <repo> <pr> --reviewed <full-head>`. Never attest a head you implemented or a revised head you have not reviewed. A review grants no new Git authority.
 
