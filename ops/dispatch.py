@@ -13,6 +13,7 @@ NO_RETRY = set(L.CFG["issues"]["no_retry"])
 PAUSED = set(L.CFG["issues"]["paused"])
 MAX_OPEN_PRS = A["max_open_prs"]
 MAX_PARALLEL = A["max_parallel"]
+MAX_REVISION_ROUNDS = A["max_revision_rounds"]
 MIN_WEEKLY_LEFT = A["min_weekly_left"]
 MIN_SESSION_LEFT = A["min_session_left"]
 QUOTA_SOURCE = A["provider"].split("/")[0]
@@ -172,6 +173,8 @@ def maintain(state: dict[str, str], dry: bool) -> None:
 
 def changes(args: list[str], state: dict[str, str]) -> None:
     repo, number, head, finding = args
+    if type(MAX_REVISION_ROUNDS) is not int or MAX_REVISION_ROUNDS < 1:
+        sys.exit("expected agents.max_revision_rounds to be a positive integer")
     if not automatic(repo) or not re.fullmatch(r"[1-9][0-9]*", number) or not 1 <= len(finding.strip()) <= 4000:
         sys.exit("expected an active automatic repo, PR number and 1-4000 character finding")
     pr = json.loads(run("gh", "pr", "view", number, "-R", repo, "--json",
@@ -188,6 +191,9 @@ def changes(args: list[str], state: dict[str, str]) -> None:
     if key in state:
         print("already requested", key)
         return
+    if sum(k.startswith(prefix) for k in state) >= MAX_REVISION_ROUNDS:
+        run("gh", "pr", "edit", number, "-R", repo, "--add-label", "hold")
+        sys.exit("%d revision rounds done; labelled hold for the owner" % MAX_REVISION_ROUNDS)
     text = (f"Revise {repo} PR #{number}. Fetch origin and check out origin/{branch} detached. "
             f"Stop if HEAD differs from {head}. Read AGENTS.md and {L.OPS}/prompts/feedback.md. "
             f"Address only this review finding, apply {L.ROOT}/skills/simplify/SKILL.md, prove behavior, "

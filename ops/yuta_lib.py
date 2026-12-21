@@ -24,6 +24,7 @@ DEFAULTS = {
         "env": {},
         "max_parallel": 2,
         "max_open_prs": 20,
+        "max_revision_rounds": 4,
         "min_mem_mb": 1500,
         "min_disk_gb": 15,
         "min_weekly_left": 2,

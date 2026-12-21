@@ -848,7 +848,7 @@ elif args[:2] == ["pr","view"]:
     if os.environ.get("FAIL_PR_READ"):
         sys.exit(1)
     print(json.dumps(pr))
-elif args[:2] in (["pr","merge"], ["issue","close"], ["workspace","archive"]) or args[0] == "run":
+elif args[:2] in (["pr","merge"], ["pr","edit"], ["issue","close"], ["workspace","archive"]) or args[0] == "run":
     with (Path.home() / "actions").open("a") as stream:
         print(json.dumps(args), file=stream)
 elif args[0] == "usage":
@@ -1231,16 +1231,30 @@ elif args[:2] != ["script","stop"]:
         self.assertNotIn("skip", self.yuta("fill"))
         self.assertFalse(actions.exists())
 
-    def test_revision_has_no_round_cap(self) -> None:
+    def test_revision_holds_after_round_cap(self) -> None:
         actions = self.automation()
-        for char in "abc":
+        for char in "abcd":
             self.env["HEAD_OID"] = char * 40
             out = self.yuta("changes", "app/web", "5", char * 40, "app.py:5 duplicate state")
             self.assertNotIn("already requested", out)
-        self.assertEqual(len(actions.read_text().splitlines()), 3)
-        self.env["HEAD_OID"] = "d" * 40
-        self.yuta("changes", "app/web", "5", "d" * 40, "app.py:6 next")
         self.assertEqual(len(actions.read_text().splitlines()), 4)
+        self.env["HEAD_OID"] = "e" * 40
+        self.yuta("changes", "app/web", "5", "e" * 40, "app.py:5 duplicate state", status=1)
+        calls = [json.loads(line) for line in actions.read_text().splitlines()]
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(calls[-1], ["pr", "edit", "5", "-R", "app/web", "--add-label", "hold"])
+        self.env["HELD"] = "1"
+        self.env["HEAD_OID"] = "f" * 40
+        self.yuta("changes", "app/web", "5", "f" * 40, "app.py:5 duplicate state", status=1)
+        self.assertEqual(len(actions.read_text().splitlines()), 5)
+
+    def test_revision_round_cap_must_be_positive(self) -> None:
+        actions = self.automation()
+        config = json.loads(self.config.read_text())
+        config["agents"]["max_revision_rounds"] = 0
+        self.config.write_text(json.dumps(config))
+        self.yuta("changes", "app/web", "5", self.env["HEAD_OID"], "app.py:5", status=1)
+        self.assertFalse(actions.exists())
 
     def test_revision_dedupes_same_head(self) -> None:
         actions = self.automation()
